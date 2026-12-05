@@ -34,17 +34,19 @@ Strava is built for tracking runs. KYRO showed that turning runs into territory 
 
 The prototype runs inside an iPhone 16 Pro Max frame and uses sample data from Kuala Lumpur.
 
-| Tab | What it does |
+PaoLa opens on a full-screen Google Map of the 5 km play area around APU. Every runner's territory is drawn in their colour, and a panel at the bottom holds the rest of the app.
+
+| Section | What it does |
 | --- | --- |
-| **Feed** | Your runs and your friends' runs: distance, pace, heart rate, splits, zones captured, and kudos |
-| **Turf Map** | 12 zones colored by owner, with *Turf War*, *Merchants*, and *Wellbeing* layers |
-| **Run** | A simulated live run: run through a zone to fill its capture bar and take it over |
-| **Battles** | A leaderboard, recent captures and steals, and challenges to send to friends |
-| **Shops** | Perks that unlock when you capture a shop's zone, plus a *Merchant Studio* preview |
+| **Home** | The map, your live location, and who owns the area in the middle of the map. Switch between *Everyone* and *My Territory*. |
+| **Run** (orange button) | Run a closed loop along the roads and the area inside becomes yours. Rival territories inside your loop change hands. |
+| **Feed** | Your runs and your friends' runs, with kudos |
+| **Ranks** | This week's leaderboard by territory (km²) or distance, plus recent captures |
+| **Shops** | Perks from shops near campus, plus a *Merchant Studio* preview |
 
-The **Care Hub** button in the header opens the wellbeing check-in. After each run, a summary shows your stats, the zones you captured, and the perks you unlocked.
+The heart button on the map opens the **Care Hub** wellbeing check-in. After each run, a summary shows your stats and the territory you captured.
 
-**To try a demo run:** open the **Run** tab, tap **Start Territory Run**, and tap **Finish & Claim** when you're done. The **1x / 3x Demo** toggle changes the speed.
+**Real GPS or demo:** on a phone opened from an `https://` link, inside the play area, a run uses your real GPS. Anywhere else, the Run button plays a demo lap around APU that captures Marcus's *APU Campus Loop*.
 
 ## Quick start
 
@@ -67,18 +69,16 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Roadmap
 
 - [x] Clickable prototype with mock data
-- [ ] **Real campus map:** real map tiles with zones drawn over a pilot campus
+- [x] **Real campus map:** Google Map around APU, limited to a 5 km play area, with your live location
 - [ ] **Accounts:** sign-up limited to university email addresses
 - [ ] **Database:** save users, runs, zones, and zone owners
-- [ ] **Real GPS runs:** record routes and work out which zones each route passes through
+- [x] **Real GPS runs:** record your route and capture the area inside each closed loop (works in the browser while the screen is on)
 - [ ] **Leagues:** hall vs hall, faculty vs faculty, university vs university
 - [ ] **Mobile app:** keep recording runs when the screen is off
 - [ ] **Merchant onboarding:** let shops near campus publish their own deals
 
-> [!IMPORTANT]
-> **Open question: how should a capture work?**
-> - **Fixed zones:** run through a zone to capture it. The prototype does this, and it suits campus buildings and fields.
-> - **Closed loops:** run a loop and claim the area inside it, the way KYRO does.
+> [!NOTE]
+> **How capture works:** runners move along roads, so your GPS route follows them. When your route comes back within 30 m of where it passed earlier (at least 200 m back), the loop is closed and the area inside becomes yours.
 
 ## API keys
 
@@ -86,7 +86,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 | Service | Used for | Environment variables |
 | --- | --- | --- |
-| [Mapbox](https://www.mapbox.com) | The real campus map | `NEXT_PUBLIC_MAPBOX_TOKEN` |
+| [Google Maps](https://developers.google.com/maps/documentation/javascript) | The real map around APU | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` |
 | [Clerk](https://clerk.com) | Sign-up and login with university email | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
 | [Neon](https://neon.com) | Postgres database. Its PostGIS extension works out which zones a route crosses. | `DATABASE_URL` |
 | Hi3D via [fal.ai](https://fal.ai/models/hitem3d/hi3d/v3.0/image-to-3d) *(optional)* | Making 3D models inside the app | `FAL_KEY` |
@@ -106,13 +106,22 @@ vercel integration add neon
 vercel env pull .env.local
 ```
 
-For Mapbox, sign up for a free account, copy the default public token, and restrict it to your site's URL.
+For Google Maps:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/google/maps-apis), create a project and enable the **Maps JavaScript API**. Google asks you to attach a billing account, but map loads have a free monthly allowance (about 10,000 a month).
+2. Create an API key. Under **Application restrictions**, choose **Websites** and add `http://localhost:3000/*` plus your live site's URL. Under **API restrictions**, allow only the Maps JavaScript API.
+3. Optionally, set a daily quota under **Quotas** so the key can never run up a bill.
+4. Add the key to `.env.local` and restart `npm run dev`.
+
+A key can't be limited to a location. Instead, the map itself is locked to 5 km around APU (`APU_RADIUS_KM` in `src/data/apuPlayArea.ts`).
+
+Your live location only works over `https://` (or on `localhost`). To use PaoLa on your phone while running, open it from an `https://` link, such as a Vercel deployment.
 
 Your `.env.local` file will end up looking like this:
 
 ```dotenv
 # Required as the app grows
-NEXT_PUBLIC_MAPBOX_TOKEN=
+NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
 CLERK_SECRET_KEY=
 DATABASE_URL=
@@ -163,17 +172,23 @@ src/
 │   ├── page.tsx                # Renders <PaolaApp />
 │   └── globals.css
 ├── components/
-│   ├── PaolaApp.tsx            # App state, run simulation, tab switching
+│   ├── PaolaApp.tsx            # Map-first layout, bottom panel, run + capture logic
 │   ├── IPhone16ProMaxShell.tsx # Phone frame + Dynamic Island run timer
 │   ├── FeedTab.tsx
-│   ├── TerritoryMap.tsx        # SVG zone map + zone details card
-│   ├── RunTab.tsx
-│   ├── BattleTab.tsx
+│   ├── PlayMap.tsx             # Full-screen Google Map: territories, route, GPS dot
+│   ├── RunSheet.tsx            # Live run stats in the bottom panel
+│   ├── LeaderboardTab.tsx
 │   ├── MerchantsTab.tsx        # Perks + Merchant Studio
 │   ├── WellbeingModal.tsx      # Care Hub
 │   └── PostRunSummaryModal.tsx
 ├── data/
-│   └── mockData.ts             # Mock runners, zones, runs, shops, and demo route
+│   ├── apuPlayArea.ts          # APU location, 5 km play area, distance/area helpers
+│   ├── territories.ts          # Mock territories (real road loops near APU) + demo lap
+│   └── mockData.ts             # Mock runners, runs, shops, and services
+├── hooks/
+│   └── useGeolocation.ts       # Watches the phone's GPS
+├── lib/
+│   └── loopCapture.ts          # Detects closed loops and walks the demo lap
 └── types/
     └── paola.ts                # Shared TypeScript types
 ```

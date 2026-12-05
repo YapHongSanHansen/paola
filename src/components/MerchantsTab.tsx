@@ -97,16 +97,16 @@ export default function MerchantsTab({
   return (
     <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-24 space-y-4">
       {/* Merchant Portal Hero */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#231915] via-[#171825] to-[#0E1422] border border-amber-500/30 p-4 space-y-3">
+      <section className="rounded-3xl bg-gradient-to-br from-orange-50 via-white to-slate-50 border border-amber-500/30 p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-400">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-600">
               <Store className="w-3.5 h-3.5" /> Local Shops & Partner Perks
             </span>
-            <h2 className="text-base font-extrabold text-white mt-0.5">
+            <h2 className="text-base font-extrabold text-slate-900 mt-0.5">
               Capture Zones, Unlock Shop Deals
             </h2>
-            <p className="text-xs text-slate-300 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               Local cafés, physios & gear shops sponsor territories along your
               run routes.
             </p>
@@ -114,8 +114,8 @@ export default function MerchantsTab({
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-1">
-          <div className="text-[11px] text-slate-300">
-            <strong className="text-white">
+          <div className="text-[11px] text-slate-600">
+            <strong className="text-slate-900">
               {merchants.filter((m) => m.unlocked).length}/{merchants.length}
             </strong>{" "}
             deals unlocked by your zones
@@ -141,8 +141,8 @@ export default function MerchantsTab({
               onClick={() => setSelectedCategory(cat)}
               className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
                 active
-                  ? "bg-white text-slate-950 border-white"
-                  : "bg-[#111827] text-slate-300 border-white/10 hover:border-white/25"
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
               }`}
             >
               {cat}
@@ -156,7 +156,7 @@ export default function MerchantsTab({
         {filtered.map((promo) => (
           <article
             key={promo.id}
-            className="rounded-3xl bg-[#111827] border border-white/10 p-4 space-y-3 relative overflow-hidden"
+            className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 relative overflow-hidden"
           >
             {promo.isNewMerchantPost && (
               <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FC4C02]/20 text-[#FC4C02] border border-[#FC4C02]/40">
@@ -167,7 +167,7 @@ export default function MerchantsTab({
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border border-white/15"
+                  className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border border-slate-200"
                   style={{ backgroundColor: `${promo.accentColor}22` }}
                 >
                   <ShoppingBag
@@ -177,14 +177,14 @@ export default function MerchantsTab({
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-white truncate">
+                    <h3 className="text-sm font-bold text-slate-900 truncate">
                       {promo.shopName}
                     </h3>
-                    <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-300 font-semibold shrink-0">
-                      <Star className="w-3 h-3 fill-amber-300" /> {promo.rating}
+                    <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-700 font-semibold shrink-0">
+                      <Star className="w-3 h-3 fill-amber-500" /> {promo.rating}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-[11px] text-slate-500">
                     {promo.category} · {promo.distanceLabel}
                   </div>
                 </div>
@@ -199,21 +199,21 @@ export default function MerchantsTab({
             </div>
 
             {/* Product Highlight Box */}
-            <div className="rounded-2xl bg-[#0A0F1A] border border-white/5 p-3 space-y-1.5">
+            <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3 space-y-1.5">
               <div className="flex items-baseline justify-between gap-2">
-                <div className="text-xs font-bold text-white">
+                <div className="text-xs font-bold text-slate-900">
                   {promo.productTitle}
                 </div>
                 <div className="shrink-0 flex items-baseline gap-1.5">
-                  <span className="text-[11px] line-through text-slate-500">
+                  <span className="text-[11px] line-through text-slate-400">
                     {promo.originalPrice}
                   </span>
-                  <span className="text-sm font-mono font-extrabold text-emerald-400">
+                  <span className="text-sm font-mono font-extrabold text-emerald-600">
                     {promo.promoPrice}
                   </span>
                 </div>
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <p className="text-[11px] text-slate-500 leading-relaxed">
                 {promo.description}
               </p>
             </div>
@@ -223,7 +223,7 @@ export default function MerchantsTab({
               <button
                 type="button"
                 onClick={() => onJumpToZone(promo.zoneId)}
-                className="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-white cursor-pointer truncate"
+                className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-slate-900 cursor-pointer truncate"
               >
                 <MapPin className="w-3.5 h-3.5 text-[#FC4C02] shrink-0" />
                 <span className="truncate">{promo.unlockRequirement}</span>
@@ -238,7 +238,7 @@ export default function MerchantsTab({
                   }}
                   className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
                     promo.claimed
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                      ? "bg-emerald-500/20 text-emerald-700 border border-emerald-500/30"
                       : "bg-[#FC4C02] hover:bg-[#ff5b17] text-white"
                   }`}
                 >
@@ -256,9 +256,9 @@ export default function MerchantsTab({
                 <button
                   type="button"
                   onClick={() => onJumpToZone(promo.zoneId)}
-                  className="shrink-0 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Lock className="w-3 h-3 text-amber-400" /> Run Zone
+                  <Lock className="w-3 h-3 text-amber-600" /> Run Zone
                 </button>
               )}
             </div>
@@ -268,21 +268,21 @@ export default function MerchantsTab({
 
       {/* QR Voucher Modal */}
       {activeVoucher && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-[390px] rounded-3xl bg-[#111827] border border-white/15 p-5 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-[390px] rounded-3xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
                   Merchant Runner Pass
                 </span>
-                <h3 className="text-base font-extrabold text-white mt-0.5">
+                <h3 className="text-base font-extrabold text-slate-900 mt-0.5">
                   {activeVoucher.shopName}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveVoucher(null)}
-                className="p-1.5 rounded-full bg-white/5 text-slate-300 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-full bg-slate-100 text-slate-600 hover:text-slate-900 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -293,15 +293,15 @@ export default function MerchantsTab({
               <div className="font-mono text-sm font-extrabold tracking-widest">
                 {activeVoucher.promoCode}
               </div>
-              <div className="text-[11px] text-slate-600 text-center">
+              <div className="text-[11px] text-slate-400 text-center">
                 {activeVoucher.productTitle} ·{" "}
                 <strong>{activeVoucher.promoPrice}</strong>
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-400 text-center">
+            <p className="text-[11px] text-slate-500 text-center">
               Show this pass in-store at{" "}
-              <strong className="text-slate-200">
+              <strong className="text-slate-700">
                 {activeVoucher.zoneName}
               </strong>{" "}
               within 24h of holding the territory.
@@ -312,24 +312,24 @@ export default function MerchantsTab({
 
       {/* Merchant Self-Serve Promo Builder Modal */}
       {showBuilder && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
           <form
             onSubmit={handlePublishPromo}
-            className="w-full max-w-[390px] rounded-3xl bg-[#111827] border border-white/15 p-5 space-y-3 shadow-2xl"
+            className="w-full max-w-[390px] rounded-3xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">
                   Merchant Studio Preview
                 </span>
-                <h3 className="text-base font-extrabold text-white">
+                <h3 className="text-base font-extrabold text-slate-900">
                   Promote Your Shop & Product
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowBuilder(false)}
-                className="p-1.5 rounded-full bg-white/5 text-slate-300 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-full bg-slate-100 text-slate-600 hover:text-slate-900 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -337,7 +337,7 @@ export default function MerchantsTab({
 
             <div className="space-y-2.5 text-xs">
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">
+                <label className="block text-[11px] text-slate-500 mb-1">
                   Shop / Clinic Name
                 </label>
                 <input
@@ -345,12 +345,12 @@ export default function MerchantsTab({
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
                   placeholder="e.g. Kopi & Pace Wellness Bar"
-                  className="w-full rounded-xl bg-[#0A0F1A] border border-white/10 px-3 py-2 text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FC4C02]"
+                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#FC4C02]"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">
+                <label className="block text-[11px] text-slate-500 mb-1">
                   Product / Service Title
                 </label>
                 <input
@@ -358,13 +358,13 @@ export default function MerchantsTab({
                   value={productTitle}
                   onChange={(e) => setProductTitle(e.target.value)}
                   placeholder="e.g. Cold Brew + Banana Oat Recovery Bar"
-                  className="w-full rounded-xl bg-[#0A0F1A] border border-white/10 px-3 py-2 text-white placeholder:text-slate-500 focus:outline-none focus:border-[#FC4C02]"
+                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#FC4C02]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label className="block text-[11px] text-slate-500 mb-1">
                     Category
                   </label>
                   <select
@@ -374,7 +374,7 @@ export default function MerchantsTab({
                         e.target.value as Exclude<MerchantCategory, "All">
                       )
                     }
-                    className="w-full rounded-xl bg-[#0A0F1A] border border-white/10 px-2.5 py-2 text-white focus:outline-none"
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-2 text-slate-900 focus:outline-none"
                   >
                     <option value="Healthy Fuel">Healthy Fuel</option>
                     <option value="Recovery & Physio">Recovery & Physio</option>
@@ -384,13 +384,13 @@ export default function MerchantsTab({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label className="block text-[11px] text-slate-500 mb-1">
                     Sponsor Turf Zone
                   </label>
                   <select
                     value={zoneId}
                     onChange={(e) => setZoneId(e.target.value)}
-                    className="w-full rounded-xl bg-[#0A0F1A] border border-white/10 px-2.5 py-2 text-white focus:outline-none"
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-2 text-slate-900 focus:outline-none"
                   >
                     {zones.map((z) => (
                       <option key={z.id} value={z.id}>
@@ -403,23 +403,23 @@ export default function MerchantsTab({
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label className="block text-[11px] text-slate-500 mb-1">
                     Original Price
                   </label>
                   <input
                     value={originalPrice}
                     onChange={(e) => setOriginalPrice(e.target.value)}
-                    className="w-full rounded-xl bg-[#0A0F1A] border border-white/10 px-3 py-2 text-white"
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label className="block text-[11px] text-slate-500 mb-1">
                     Runner Promo Price
                   </label>
                   <input
                     value={promoPrice}
                     onChange={(e) => setPromoPrice(e.target.value)}
-                    className="w-full rounded-xl bg-[#0A0F1A] border border-white/10 px-3 py-2 text-emerald-400 font-bold"
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-emerald-600 font-bold"
                   />
                 </div>
               </div>

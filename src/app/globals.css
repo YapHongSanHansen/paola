@@ -20,6 +20,69 @@
   scrollbar-width: none;
 }
 
+/*
+ * iPhone 16 Pro Max preview.
+ * The screen is always laid out at the real 440 × 956 viewport, then the whole
+ * device is scaled down to fit the browser window, so it never gets squashed.
+ * On a real phone (below the sm breakpoint) the screen simply fills the viewport.
+ */
+.phone-stage {
+  width: 100%;
+  height: 100dvh;
+}
+
+.phone-device {
+  width: 100%;
+  height: 100%;
+}
+
+.phone-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #f5f7fa;
+  /* Makes the screen the containing block for `fixed` modals, keeping them inside the phone. */
+  contain: layout paint;
+}
+
+@media (width >= 40rem) {
+  .phone-stage {
+    --bezel: 10px;
+    --device-w: calc(440px + 2 * var(--bezel));
+    --device-h: calc(956px + 2 * var(--bezel));
+    /* tan(atan2(a, b)) is a / b as a plain number, which CSS division can't produce from two lengths. */
+    --scale: min(
+      1,
+      tan(atan2(100dvh - 88px, var(--device-h))),
+      tan(atan2(100vw - 48px, var(--device-w)))
+    );
+    flex-shrink: 0;
+    width: calc(var(--device-w) * var(--scale));
+    height: calc(var(--device-h) * var(--scale));
+  }
+
+  .phone-device {
+    width: var(--device-w);
+    height: var(--device-h);
+    padding: var(--bezel);
+    border-radius: 66px;
+    background: linear-gradient(145deg, #4a505c, #23272f 45%, #3a3f4a);
+    box-shadow:
+      0 30px 80px rgba(15, 23, 42, 0.28),
+      0 0 0 1px rgba(15, 23, 42, 0.12),
+      inset 0 0 0 2px rgba(0, 0, 0, 0.6);
+    transform: scale(var(--scale));
+    transform-origin: top left;
+  }
+
+  .phone-device > .phone-screen {
+    border-radius: 56px;
+  }
+}
+
 @keyframes pulseRing {
   0% {
     transform: scale(0.92);

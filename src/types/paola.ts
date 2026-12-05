@@ -1,8 +1,6 @@
 export type OwnerId = "you" | "marcus" | "aisha" | "meilin" | "dev" | "neutral";
 
-export type TabKey = "feed" | "map" | "run" | "battle" | "merchants";
-
-export type MapLayer = "all" | "turf" | "merchants" | "wellbeing";
+export type TabKey = "feed" | "map" | "run" | "leaderboard" | "merchants";
 
 export interface RunnerFriend {
   id: Exclude<OwnerId, "neutral">;

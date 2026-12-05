@@ -12,13 +12,13 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#0B0F17",
+  themeColor: "#F5F7FA",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="min-h-full bg-[#06080D] text-slate-50 font-sans selection:bg-[#FC4C02]/30 selection:text-white">
+      <body className="min-h-full bg-[#EEF2F6] text-slate-900 font-sans selection:bg-[#FC4C02]/25 selection:text-slate-900">
         {children}
       </body>
     </html>
