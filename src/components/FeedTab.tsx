@@ -20,9 +20,10 @@ interface FeedTabProps {
 /** Your week at the top, then everyone's runs. Nothing else competes with them. */
 export default function FeedTab({ activities, runners, onToggleKudos, onOpenActivity, onOpenRun }: FeedTabProps) {
   const [scope, setScope] = useState<"following" | "you">("following");
-  const you = runners.you;
+  // Before you join there's no "you" yet, so your week starts at 0.
+  const weeklyKm = runners.you?.weeklyKm ?? 0;
   const shown = scope === "you" ? activities.filter((a) => a.runnerId === "you") : activities;
-  const goalPct = Math.min(100, Math.round((you.weeklyKm / WEEKLY_GOAL_KM) * 100));
+  const goalPct = Math.min(100, Math.round((weeklyKm / WEEKLY_GOAL_KM) * 100));
 
   return (
     <ScrollArea className="min-h-0 flex-1">
@@ -33,7 +34,7 @@ export default function FeedTab({ activities, runners, onToggleKudos, onOpenActi
             <span className="text-footnote text-muted-foreground">Goal {WEEKLY_GOAL_KM} km</span>
           </div>
           <div className="text-large font-bold tabular-nums tracking-tight">
-            {you.weeklyKm.toFixed(1)}
+            {weeklyKm.toFixed(1)}
             <span className="text-title3 font-medium text-muted-foreground"> km</span>
           </div>
           <Progress value={goalPct} aria-label={`${goalPct}% of weekly goal`} className="[&_[data-slot=progress-indicator]]:bg-brand [&_[data-slot=progress-track]]:h-2" />

@@ -48,7 +48,7 @@ export function ActivityDetail({
                 <PartyPopper className="size-6" />
               </span>
               <div>
-                <div className="text-body font-bold">Nice run, {runners.you.name.match(/\((.+)\)/)?.[1] ?? "you"}.</div>
+                <div className="text-body font-bold">Nice run, {runners.you?.name.match(/\((.+)\)/)?.[1] ?? "you"}.</div>
                 <div className="text-footnote text-muted-foreground">
                   {act.distanceKm.toFixed(2)} km
                   {taken > 0 ? ` and ${taken} ${taken === 1 ? "territory" : "territories"} taken.` : ". It's on your feed."}

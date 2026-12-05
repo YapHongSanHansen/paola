@@ -35,8 +35,8 @@ export default function LeaderboardTab({ runners, territories, events }: Leaderb
 
   const yourIndex = ranked.findIndex((r) => r.id === "you");
   const you = ranked[yourIndex];
-  const ahead = yourIndex > 0 ? ranked[yourIndex - 1] : null;
-  const gap = ahead ? (rankBy === "area" ? `${(ahead.areaKm2 - you.areaKm2).toFixed(2)} km²` : `${(ahead.weeklyKm - you.weeklyKm).toFixed(1)} km`) : null;
+  const ahead = you && yourIndex > 0 ? ranked[yourIndex - 1] : null;
+  const gap = you && ahead ? (rankBy === "area" ? `${(ahead.areaKm2 - you.areaKm2).toFixed(2)} km²` : `${(ahead.weeklyKm - you.weeklyKm).toFixed(1)} km`) : null;
 
   return (
     <ScrollArea className="min-h-0 flex-1">
@@ -55,27 +55,34 @@ export default function LeaderboardTab({ runners, territories, events }: Leaderb
           </ToggleGroupItem>
         </ToggleGroup>
 
-        {/* Your standing */}
+        {/* Your standing (before you join, there's no rank yet) */}
         <Card size="sm" className="bg-primary text-primary-foreground ring-0">
-          <CardContent className="flex items-end justify-between gap-2">
-            <div>
-              <div className="text-footnote">Your rank this week</div>
-              <div className="text-large font-bold leading-none tabular-nums">
-                #{yourIndex + 1}
-                <span className="text-callout font-medium"> of {ranked.length}</span>
+          {you ? (
+            <CardContent className="flex items-end justify-between gap-2">
+              <div>
+                <div className="text-footnote">Your rank this week</div>
+                <div className="text-large font-bold leading-none tabular-nums">
+                  #{yourIndex + 1}
+                  <span className="text-callout font-medium"> of {ranked.length}</span>
+                </div>
               </div>
-            </div>
-            <div className="text-right text-footnote">
-              {gap && ahead ? (
-                <>
-                  <b className="tabular-nums">{gap}</b> behind {ahead.name.split(" ")[0]}
-                </>
-              ) : (
-                "You're top of the board!"
-              )}
-              <div className="opacity-80">Resets Sun 11:59 PM</div>
-            </div>
-          </CardContent>
+              <div className="text-right text-footnote">
+                {gap && ahead ? (
+                  <>
+                    <b className="tabular-nums">{gap}</b> behind {ahead.name.split(" ")[0]}
+                  </>
+                ) : (
+                  "You're top of the board!"
+                )}
+                <div className="opacity-80">Resets Sun 11:59 PM</div>
+              </div>
+            </CardContent>
+          ) : (
+            <CardContent>
+              <div className="text-callout font-semibold">You&apos;re not on the board yet</div>
+              <div className="text-footnote">Pick a runner name on the Map tab, then run a loop to get ranked.</div>
+            </CardContent>
+          )}
         </Card>
 
         <Card size="sm" className="shadow-xs">
