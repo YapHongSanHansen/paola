@@ -248,26 +248,41 @@
   }
 }
 
-/* Run Recap pixel wipe: each tile pops in, holds, then clears (transform + opacity only). */
+/*
+ * Run Recap pixel wipe. Each tile flashes on and clears inside 380ms; with a
+ * 14ms column stagger the tiles read as one band sweeping across the card.
+ */
 .recap-tile {
   opacity: 0;
   border-radius: 2px;
   will-change: transform, opacity;
-  animation: recap-tile 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: recap-tile 380ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 @keyframes recap-tile {
   0% {
     opacity: 0;
-    transform: scale(0.3);
+    transform: scale(0.4);
   }
-  35%,
-  60% {
+  30% {
     opacity: 1;
     transform: scale(1);
   }
   100% {
     opacity: 0;
-    transform: scale(0.55);
+    transform: scale(0.7);
+  }
+}
+
+/* The content is uncovered right → left, just behind the tile band (ease-decelerate). */
+.recap-reveal {
+  animation: recap-reveal 340ms cubic-bezier(0, 0, 0.2, 1) 80ms both;
+}
+@keyframes recap-reveal {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
   }
 }
 

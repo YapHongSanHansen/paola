@@ -3,32 +3,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { RotateCcw } from "lucide-react";
 import type { LatLng } from "@/data/apuPlayArea";
-import { formatSecPerKm, paceToSec } from "@/lib/runStats";
 import { cn } from "@/lib/utils";
 
 /*
  * Run Recap: a short motion sequence that replays a run's numbers.
+ * Timings follow the designer-skills motion system (animation-principles,
+ * motion-system): stagger 14ms a column, every sequence under 700ms, ease-out
+ * on entry, ease-in on exit, spring only for the tactile collapse.
  *
- *   0ms     pixel-grid wipe sweeps right → left and clears, revealing the card
- *   300ms   numbers roll up (ease-out) while the pin morphs into the territory
- *   2600ms  reverse wipe sweeps left → right as the card springs into a bar
+ *   0ms      idle: the card is solid charcoal, nothing shown yet
+ *   0–330    a band of tiles sweeps right → left; the content is revealed
+ *            right behind it by a clip-path moving the same way
+ *   250–1150 the numbers roll like an odometer (ease-out); the pin morphs
+ *            into the run's territory (ease-in-out, 700ms); pace slides in
+ *   2300     a band sweeps left → right, the content fades out (ease-in) and
+ *            the card springs down into a bar
  *
- * Only transform and opacity animate on the tiles and digits, so it holds
- * 60fps; the card's height is the one layout property, on a short spring.
+ * Tiles, digits and the reveal animate only transform, opacity and clip-path.
  */
 
 const COLS = 18;
 const ROWS = 9;
 const EXPANDED_H = 196;
 const BAR_H = 64;
-const COUNT_START = 300;
-const COUNT_MS = 1100;
-const HOLD_UNTIL = 2600;
-const DONE_AT = 3300;
+const COL_STAGGER = 14;
+const COUNT_START = 250;
+const COUNT_MS = 900;
+const MORPH_MS = 700;
+const HOLD_UNTIL = 2300;
+const DONE_AT = 2950;
 const MORPH_POINTS = 64;
 const YELLOW = "#FFD60A";
 
-type Phase = "bar" | "in" | "out";
+type Phase = "idle" | "in" | "out" | "bar";
 
 // ---- shape morph -------------------------------------------------------
 
@@ -92,32 +99,56 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
-// ---- rolling digits -----------------------------------------------------
+// ---- odometer -----------------------------------------------------------
 
-/** Each digit is a 0–9 strip that slides into place, so changing numbers roll instead of flicker. */
-function Roller({ text, className }: { text: string; className?: string }) {
+/**
+ * A true odometer. Each column sits at a fractional position driven by the
+ * value itself (no CSS transitions), and a column only rolls forward while
+ * the column to its right passes 9 → 0. The width is fixed from the final
+ * value, so nothing shifts as the number grows.
+ */
+function Odometer({ value, final, decimals, className }: { value: number; final: number; decimals: number; className?: string }) {
+  const finalText = final.toFixed(decimals);
+  const digitCount = finalText.replace(".", "").length;
+  const intDigits = finalText.split(".")[0].length;
+  const units = Math.min(value, final) * 10 ** decimals;
+
+  const columns = Array.from({ length: digitCount }, (_, k) => {
+    const place = 10 ** (digitCount - 1 - k);
+    let offset: number;
+    if (place === 1) {
+      offset = units % 10;
+    } else {
+      const lower = (units / (place / 10)) % 10;
+      offset = (Math.floor(units / place) % 10) + Math.max(0, lower - 9);
+    }
+    // Hide leading zeros without changing the width.
+    const visible = k >= intDigits - 1 || units >= place;
+    return { k, offset, visible };
+  });
+
   return (
     <span className={cn("inline-flex tabular-nums", className)} aria-hidden>
-      {text.split("").map((ch, i) =>
-        /\d/.test(ch) ? (
-          <span key={i} className="relative inline-block h-[1em] w-[0.62em] overflow-hidden leading-none">
+      {columns.map(({ k, offset, visible }) => (
+        <span key={k} className="contents">
+          {k === intDigits && <span className="leading-none">.</span>}
+          <span
+            className="relative inline-block h-[1em] w-[0.62em] overflow-hidden leading-none transition-opacity duration-150"
+            style={{ opacity: visible ? 1 : 0 }}
+          >
             <span
-              className="absolute inset-x-0 top-0 flex flex-col transition-transform duration-100 ease-out will-change-transform"
-              style={{ transform: `translateY(-${Number(ch) * 10}%)` }}
+              className="absolute inset-x-0 top-0 flex flex-col will-change-transform"
+              style={{ transform: `translateY(-${(offset * 100) / 11}%)` }}
             >
-              {"0123456789".split("").map((d) => (
-                <span key={d} className="h-[1em] text-center leading-none">
+              {"01234567890".split("").map((d, i) => (
+                <span key={i} className="h-[1em] text-center leading-none">
                   {d}
                 </span>
               ))}
             </span>
           </span>
-        ) : (
-          <span key={i} className="leading-none">
-            {ch}
-          </span>
-        )
-      )}
+        </span>
+      ))}
     </span>
   );
 }
@@ -130,6 +161,7 @@ const noise = (i: number) => {
   return x - Math.floor(x);
 };
 
+/** A band of tiles that sweeps across once. Each tile flashes on and clears, so the band moves. */
 function PixelWipe({ direction, runKey }: { direction: "rtl" | "ltr"; runKey: number }) {
   const tiles = useMemo(
     () =>
@@ -138,7 +170,7 @@ function PixelWipe({ direction, runKey }: { direction: "rtl" | "ltr"; runKey: nu
         const order = direction === "rtl" ? COLS - 1 - col : col;
         return {
           i,
-          delay: order * 26 + noise(i) * 90,
+          delay: order * COL_STAGGER + noise(i) * 40,
           color: noise(i + 999) < 0.38 ? YELLOW : noise(i + 77) < 0.5 ? "#3a3a3c" : "#2c2c2e",
         };
       }),
@@ -192,7 +224,7 @@ export function RunRecap({
   /** Optional: open the full run from the bar. */
   onOpen?: () => void;
 }) {
-  const [phase, setPhase] = useState<Phase>(autoPlay ? "in" : "bar");
+  const [phase, setPhase] = useState<Phase>(autoPlay ? "idle" : "bar");
   const [elapsed, setElapsed] = useState(autoPlay ? 0 : DONE_AT);
   const [runKey, setRunKey] = useState(0);
   const raf = useRef(0);
@@ -200,19 +232,22 @@ export function RunRecap({
 
   const from = useMemo(() => pinShape(), []);
   const to = useMemo(() => routeShape(route), [route]);
-  const paceSec = paceToSec(pace) || 0;
 
-  const play = useCallback(() => {
+  const stop = () => {
     cancelAnimationFrame(raf.current);
     timers.current.forEach(clearTimeout);
+  };
+
+  const play = useCallback(() => {
+    stop();
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setElapsed(DONE_AT);
       setPhase("bar");
       return;
     }
     setRunKey((k) => k + 1);
-    setPhase("in");
     setElapsed(0);
+    setPhase("in");
     const start = performance.now();
     const tick = (t: number) => {
       const e = t - start;
@@ -226,27 +261,25 @@ export function RunRecap({
     ];
   }, []);
 
+  // Start once, from the idle frame, so the first thing seen is the wipe itself.
   useEffect(() => {
-    if (autoPlay) {
-      const id = requestAnimationFrame(play);
-      return () => cancelAnimationFrame(id);
-    }
+    if (!autoPlay) return;
+    const id = requestAnimationFrame(play);
+    return () => {
+      cancelAnimationFrame(id);
+      stop();
+    };
   }, [autoPlay, play]);
 
-  useEffect(
-    () => () => {
-      cancelAnimationFrame(raf.current);
-      timers.current.forEach(clearTimeout);
-    },
-    []
-  );
-
   const count = easeOutCubic(clamp01((elapsed - COUNT_START) / COUNT_MS));
-  const morph = easeInOutCubic(clamp01((elapsed - COUNT_START) / (COUNT_MS * 0.85)));
+  const morph = easeInOutCubic(clamp01((elapsed - COUNT_START) / MORPH_MS));
   const shape = toPath(from.map(([x, y], i) => [x + (to[i][0] - x) * morph, y + (to[i][1] - y) * morph] as Pt));
   const finalShape = toPath(to);
 
-  const hero = capturedKm2 > 0 ? { label: "Territory captured", value: (capturedKm2 * count).toFixed(2), unit: "km²" } : { label: "Distance", value: (distanceKm * count).toFixed(2), unit: "km" };
+  const hero =
+    capturedKm2 > 0
+      ? { label: "Territory captured", final: capturedKm2, unit: "km²" }
+      : { label: "Distance", final: distanceKm, unit: "km" };
   const collapsed = phase === "out" || phase === "bar";
   const summary = `${title}: ${distanceKm.toFixed(2)} km at ${pace} per km${capturedKm2 > 0 ? `, ${capturedKm2.toFixed(2)} km² captured` : ""}`;
 
@@ -255,23 +288,30 @@ export function RunRecap({
       className={cn("relative overflow-hidden rounded-3xl bg-[#1c1c1e] text-white shadow-lg", className)}
       style={{
         height: collapsed ? BAR_H : EXPANDED_H,
-        transition: "height 620ms cubic-bezier(0.34, 1.45, 0.64, 1)",
+        // Spring on the collapse only, a beat after the exit wipe starts.
+        transition: "height 600ms cubic-bezier(0.34, 1.4, 0.64, 1) 120ms",
       }}
     >
       {phase === "in" && <PixelWipe direction="rtl" runKey={runKey} />}
       {phase === "out" && <PixelWipe direction="ltr" runKey={runKey} />}
 
-      {/* Expanded: the recap itself */}
+      {/* Expanded: revealed right → left just behind the tile band */}
       <div
-        className={cn("absolute inset-x-0 top-0 p-5 transition-opacity duration-200", collapsed ? "opacity-0" : "opacity-100")}
+        key={runKey}
+        className={cn(
+          "absolute inset-x-0 top-0 p-5",
+          phase === "in" && "recap-reveal",
+          phase === "idle" && "[clip-path:inset(0_0_0_100%)]",
+          collapsed && "opacity-0 transition-opacity duration-150 ease-in"
+        )}
         style={{ height: EXPANDED_H }}
-        aria-hidden={collapsed}
+        aria-hidden={phase !== "in"}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-footnote text-white/60">{hero.label}</div>
             <div className="mt-1 flex items-baseline gap-1.5 text-large font-bold">
-              <Roller text={hero.value} />
+              <Odometer value={hero.final * count} final={hero.final} decimals={2} />
               <span className="text-callout font-medium text-white/60">{hero.unit}</span>
             </div>
           </div>
@@ -283,14 +323,15 @@ export function RunRecap({
           <div>
             <div className="text-caption text-white/60">Distance</div>
             <div className="flex items-baseline gap-1 text-title3 font-semibold">
-              <Roller text={(distanceKm * count).toFixed(2)} />
+              <Odometer value={distanceKm * count} final={distanceKm} decimals={2} />
               <span className="text-footnote text-white/60">km</span>
             </div>
           </div>
-          <div>
+          {/* Pace isn't a quantity that grows, so it slides in rather than counting up. */}
+          <div className={cn(phase === "in" && "animate-rise")} style={{ animationDelay: `${COUNT_START + 200}ms` }}>
             <div className="text-caption text-white/60">Pace</div>
-            <div className="flex items-baseline gap-1 text-title3 font-semibold">
-              <Roller text={formatSecPerKm(Math.max(1, paceSec * count))} />
+            <div className="flex items-baseline gap-1 text-title3 font-semibold tabular-nums">
+              {pace}
               <span className="text-footnote text-white/60">/km</span>
             </div>
           </div>
@@ -300,8 +341,8 @@ export function RunRecap({
       {/* Collapsed: the compact bar, which replays on tap */}
       <div
         className={cn(
-          "absolute inset-x-0 top-0 flex items-center gap-3 px-4 transition-opacity duration-300",
-          collapsed ? "opacity-100 delay-200" : "pointer-events-none opacity-0"
+          "absolute inset-x-0 top-0 flex items-center gap-3 px-4 transition-opacity duration-200 ease-out",
+          collapsed ? "opacity-100 delay-300" : "pointer-events-none opacity-0"
         )}
         style={{ height: BAR_H }}
       >
