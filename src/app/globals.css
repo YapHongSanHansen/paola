@@ -1,11 +1,132 @@
 @import "tailwindcss";
 
+/*
+ * shadcn's dark: styles apply only under a .dark class. PaoLa is light-only
+ * for now, so a dark OS setting must not half-apply dark styles.
+ */
+@custom-variant dark (&:is(.dark *));
+
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
-    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    monospace;
+  /* Indirect so a subtree can re-point the stacks (see .chad below). */
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --font-heading: var(--sans);
   --color-strava: #fc4c02;
+
+  /*
+   * PaoLa design tokens (designer-skills: color-system, typography-scale,
+   * spacing-system). `brand` is the vivid orange for graphics only (routes,
+   * bars, the record button); `primary` is the darker step that carries text
+   * at WCAG AA. Every text pair below is checked to at least 4.5:1 on white.
+   */
+  --color-brand: #fc4c02; /* graphics, 3.4:1: non-text only */
+  --color-brand-50: #fff4ee;
+  --color-brand-100: #ffe4d4;
+  --color-brand-200: #ffc5a6;
+  --color-brand-600: #d63f00; /* = primary, 4.6:1 */
+  --color-brand-700: #b33500; /* brand text on tinted surfaces, 6.1:1 */
+  --color-surface: var(--surface);
+  --color-success: #15803d; /* 5.0:1 */
+  --color-success-soft: #e8f5ec;
+  --color-warning: #b45309; /* 5.0:1 */
+  --color-warning-soft: #fdf3e3;
+  --color-danger: #b91c1c; /* 6.5:1, kept apart from brand orange */
+  --color-danger-soft: #fdecec;
+  --color-care: #0f766e; /* wellbeing, 5.5:1 */
+  --color-care-soft: #e7f4f2;
+
+  /* Type scale, iOS text styles on a 440pt screen. 12px is the floor. */
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-footnote: 13px;
+  --text-footnote--line-height: 18px;
+  --text-callout: 15px;
+  --text-callout--line-height: 20px;
+  --text-body: 16px;
+  --text-body--line-height: 22px;
+  --text-title3: 20px;
+  --text-title3--line-height: 25px;
+  --text-title2: 22px;
+  --text-title2--line-height: 28px;
+  --text-title1: 28px;
+  --text-title1--line-height: 34px;
+  --text-large: 34px;
+  --text-large--line-height: 40px;
+  --text-metric: 56px;
+  --text-metric--line-height: 1;
+
+  /* Motion: ease-out for things arriving, springy for celebrations. */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-sheet-in: sheet-in 320ms var(--ease-out-soft) both;
+  --animate-fade-in: fade-in 200ms ease-out both;
+  --animate-toast-in: toast-in 260ms var(--ease-out-soft) both;
+  --animate-pop: pop 360ms var(--ease-spring) both;
+  --animate-rise: rise 420ms var(--ease-out-soft) both;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  /* PaoLa brand: Strava-style orange drives every primary action. */
+  --primary: #d63f00;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --muted: #f5f5f5;
+  --muted-foreground: #6b6b6b;
+  --accent: #f5f5f5;
+  --accent-foreground: #171717;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --border: #e5e5e5;
+  --input: #e5e5e5;
+  --ring: #d63f00;
+  --surface: #f6f5f3;
+
+  /* Faintest legible type role — labels and id tags (4.6:1 on white). */
+  --faint: #6b6b6b;
+
+  /* Status palette. Fixed, never themed, always shipped with a word label. */
+  --good: #0a8a0a;
+  --warning: #b07500;
+  --serious: #c9602c;
+  --critical: #c42b2b;
 }
 
 * {
@@ -83,6 +204,88 @@
   }
 }
 
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Respect reduced motion everywhere in PaoLa, not only inside ChadBuddy. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/*
+ * Run Recap pixel wipe. Each tile flashes on and clears inside 380ms; with a
+ * 14ms column stagger the tiles read as one band sweeping across the card.
+ */
+.recap-tile {
+  opacity: 0;
+  border-radius: 2px;
+  will-change: transform, opacity;
+  animation: recap-tile 380ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes recap-tile {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+/* The content is uncovered right → left, just behind the tile band (ease-decelerate). */
+.recap-reveal {
+  animation: recap-reveal 340ms cubic-bezier(0, 0, 0.2, 1) 80ms both;
+}
+@keyframes recap-reveal {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
 @keyframes pulseRing {
   0% {
     transform: scale(0.92);
@@ -102,4 +305,159 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: pulseRing 2.1s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+/*
+ * ChadBuddy — dark glass.
+ * Scoped to .chad so it can live in the same app as PaoLa's light theme: the
+ * shadcn tokens above are re-pointed here rather than globally, and every plane
+ * is a translucent wash because the surface is meant to read as glass.
+ */
+.chad {
+  color-scheme: dark;
+
+  --sans: Inter, "Inter Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, Consolas,
+    monospace;
+
+  --radius: 0.75rem;
+  --background: #07080b;
+  --foreground: #f2f5f9;
+  --card: rgba(16, 20, 26, 0.7);
+  --card-foreground: #f2f5f9;
+  --popover: rgba(9, 11, 15, 0.86);
+  --popover-foreground: #f2f5f9;
+  --primary: #7aa7ff;
+  --primary-foreground: #07080b;
+  --secondary: rgba(255, 255, 255, 0.08);
+  --secondary-foreground: #f2f5f9;
+  --muted: rgba(255, 255, 255, 0.07);
+  --muted-foreground: rgba(242, 245, 249, 0.56);
+  --accent: rgba(255, 255, 255, 0.07);
+  --accent-foreground: #f2f5f9;
+  --destructive: #e5564e;
+  --destructive-foreground: #07080b;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: #7aa7ff;
+  --faint: rgba(242, 245, 249, 0.42);
+
+  /* Brightened off the original hex so 9.5px mono stays legible on glass. */
+  --good: #3ecf63;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #e8584f;
+
+  font-family: var(--sans);
+  color: var(--foreground);
+}
+
+/* The desktop the glass sits on. */
+.chad-wall {
+  background:
+    radial-gradient(120% 95% at 78% 12%, #26324d 0%, rgba(38, 50, 77, 0) 58%),
+    radial-gradient(90% 80% at 6% 94%, #1f2a3a 0%, rgba(31, 42, 58, 0) 55%),
+    linear-gradient(168deg, #0a0d14 0%, #131a26 48%, #070910 100%);
+}
+
+.chad-glass {
+  background: var(--popover);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 24px 70px rgba(0, 0, 0, 0.5);
+}
+
+/* type roles */
+.lbl {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.id-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+/* conversation bubbles */
+.msg-bubble {
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  font-size: 12.5px;
+  line-height: 1.45;
+  transition:
+    background 400ms cubic-bezier(0.32, 0.72, 0.28, 1),
+    border-color 400ms cubic-bezier(0.32, 0.72, 0.28, 1),
+    box-shadow 400ms cubic-bezier(0.32, 0.72, 0.28, 1),
+    opacity 300ms cubic-bezier(0.32, 0.72, 0.28, 1);
+}
+
+.msg-bubble[data-from="client"] {
+  border-bottom-left-radius: 4px;
+}
+
+.msg-bubble[data-from="advisor"] {
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  border-color: color-mix(in oklab, var(--primary) 26%, transparent);
+  border-bottom-right-radius: 4px;
+}
+
+/* the cited message, when a signal or ledger item points at it */
+.msg-bubble[data-lit="true"] {
+  background: color-mix(in oklab, var(--serious) 16%, transparent);
+  border-color: color-mix(in oklab, var(--serious) 44%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--serious) 12%, transparent);
+}
+
+.beacon {
+  position: relative;
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--serious);
+}
+
+.beacon::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px solid var(--serious);
+  animation: beaconRing 2600ms cubic-bezier(0.32, 0.72, 0.28, 1) infinite;
+}
+
+@keyframes beaconRing {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chad *,
+  .chad *::before,
+  .chad *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

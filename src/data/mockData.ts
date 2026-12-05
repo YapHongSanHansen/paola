@@ -1,8 +1,105 @@
 import {
+  DealBattle,
   MerchantPromo,
+  OwnerId,
+  RunActivity,
+  RunnerFriend,
   TerritoryZone,
+  TurfEvent,
   WellbeingService,
 } from "@/types/paola";
+import { areaKm2 } from "@/data/apuPlayArea";
+import { INITIAL_TERRITORIES } from "@/data/territories";
+import { paceToSec } from "@/lib/runStats";
+
+const routeOf = (territoryId: string) =>
+  INITIAL_TERRITORIES.find((t) => t.id === territoryId)?.path;
+
+/** Per-km split times that wobble around an average pace, plus a partial last km. */
+function mockSplits(pace: string, km: number, wobble: number[]): number[] {
+  const base = paceToSec(pace);
+  const mean = wobble.reduce((a, b) => a + b, 0) / wobble.length;
+  const full = Math.floor(km);
+  const secs = Array.from({ length: full }, (_, i) =>
+    Math.round(base + (mean - wobble[i % wobble.length]) * 1.6)
+  );
+  const rest = km - full;
+  if (rest >= 0.05) secs.push(Math.round(base * rest));
+  return secs;
+}
+
+export const RUNNER_PROFILES: Record<Exclude<OwnerId, "neutral">, RunnerFriend> = {
+  you: {
+    id: "you",
+    name: "You (Kai)",
+    handle: "@kai.runs",
+    initials: "KR",
+    color: "#FC4C02",
+    weeklyKm: 34.8,
+    avgPace: "5:08",
+    zonesOwned: 4,
+    streakDays: 9,
+    status: "online",
+    recentAction: "Defended Radin Anum Loop · 2h ago",
+    paceClub: "Sunrise 5:15 Pace Crew",
+  },
+  marcus: {
+    id: "marcus",
+    name: "Marcus Tan",
+    handle: "@marcus.strider",
+    initials: "MT",
+    color: "#00C2A8",
+    weeklyKm: 41.2,
+    avgPace: "4:46",
+    zonesOwned: 4,
+    streakDays: 14,
+    status: "running",
+    recentAction: "Running near Ampang Canopy now",
+    paceClub: "KL Sub-20 Tempo",
+  },
+  aisha: {
+    id: "aisha",
+    name: "Aisha Rahman",
+    handle: "@aisha.pace",
+    initials: "AR",
+    color: "#818CF8",
+    weeklyKm: 29.4,
+    avgPace: "5:22",
+    zonesOwned: 2,
+    streakDays: 7,
+    status: "online",
+    recentAction: "Stole TRX Skywalk · 54m ago",
+    paceClub: "Mindful Evening 5K",
+  },
+  meilin: {
+    id: "meilin",
+    name: "Mei Lin",
+    handle: "@meilin.fit",
+    initials: "ML",
+    color: "#F472B6",
+    weeklyKm: 23.1,
+    avgPace: "5:54",
+    zonesOwned: 1,
+    streakDays: 5,
+    status: "resting",
+    recentAction: "Checked in at StrideLab Recovery",
+    paceClub: "Beginner Walk-Jog 7:00",
+  },
+  dev: {
+    id: "dev",
+    name: "Dev Nair",
+    handle: "@dev.miles",
+    initials: "DN",
+    color: "#FACC15",
+    weeklyKm: 18.6,
+    avgPace: "5:40",
+    zonesOwned: 0,
+    streakDays: 3,
+    status: "online",
+    recentAction: "Challenged your Bangsar zone",
+    paceClub: "Community Care Runners",
+  },
+};
 
 export const INITIAL_ZONES: TerritoryZone[] = [
   {
@@ -188,15 +285,112 @@ export const INITIAL_ZONES: TerritoryZone[] = [
   },
 ];
 
+export const INITIAL_ACTIVITIES: RunActivity[] = [
+  {
+    id: "act1",
+    runnerId: "you",
+    title: "Sunrise Turf Defense · Radin Anum",
+    timeAgo: "2h ago",
+    distanceKm: 6.42,
+    durationMin: 32.8,
+    paceStr: "5:06",
+    elevationM: 54,
+    avgHr: 154,
+    splits: [78, 86, 92, 84, 96, 89],
+    zonesCaptured: ["Radin Anum Loop"],
+    routePath: "M15,45 C32,12 68,14 82,38 C96,62 54,68 38,54 Z",
+    route: routeOf("radin-anum"),
+    capturedKm2: Number(areaKm2(routeOf("radin-anum") ?? []).toFixed(2)),
+    splitSecs: mockSplits("5:06", 6.42, [78, 86, 92, 84, 96, 89]),
+    kudosBy: ["marcus", "aisha", "meilin"],
+    comments: 4,
+    dayLabel: "Today",
+    kudos: 19,
+    likedByMe: false,
+    wellbeingTag: "Steady Aerobic + Mindful Cooldown",
+  },
+  {
+    id: "act2",
+    runnerId: "marcus",
+    title: "Evening Tempo Raid · Merah Silu",
+    timeAgo: "48m ago",
+    distanceKm: 8.15,
+    durationMin: 38.9,
+    paceStr: "4:46",
+    elevationM: 71,
+    avgHr: 168,
+    splits: [84, 92, 96, 99, 94, 95, 91, 98],
+    zonesCaptured: ["Merah Silu Circuit"],
+    stolenFromName: "You",
+    routePath: "M12,56 L36,22 L76,18 L92,48 L62,62 L24,58",
+    route: routeOf("merah-silu"),
+    capturedKm2: Number(areaKm2(routeOf("merah-silu") ?? []).toFixed(2)),
+    splitSecs: mockSplits("4:46", 8.15, [84, 92, 96, 99, 94, 95, 91, 98]),
+    kudosBy: ["dev", "aisha"],
+    comments: 7,
+    dayLabel: "Today",
+    kudos: 27,
+    likedByMe: true,
+    wellbeingTag: "Hydration stop at APU",
+  },
+  {
+    id: "act3",
+    runnerId: "aisha",
+    title: "Jalan BS Intervals + Physio Check-in",
+    timeAgo: "3h ago",
+    distanceKm: 5.08,
+    durationMin: 27.3,
+    paceStr: "5:22",
+    elevationM: 38,
+    avgHr: 149,
+    splits: [72, 84, 79, 88, 91],
+    zonesCaptured: ["Jalan BS Loop"],
+    stolenFromName: "Mei Lin",
+    routePath: "M22,60 Q45,10 82,25 T88,58",
+    route: routeOf("jalan-bs"),
+    capturedKm2: Number(areaKm2(routeOf("jalan-bs") ?? []).toFixed(2)),
+    splitSecs: mockSplits("5:22", 5.08, [72, 84, 79, 88, 91]),
+    kudosBy: ["meilin", "marcus"],
+    comments: 2,
+    dayLabel: "Today",
+    kudos: 14,
+    likedByMe: false,
+    wellbeingTag: "Care Coordination · Mobility Checked",
+  },
+  {
+    id: "act4",
+    runnerId: "meilin",
+    title: "Community Walk-Jog Social 5K",
+    timeAgo: "Yesterday",
+    distanceKm: 5.0,
+    durationMin: 29.5,
+    paceStr: "5:54",
+    elevationM: 24,
+    avgHr: 138,
+    splits: [65, 68, 70, 74, 76],
+    zonesCaptured: ["Serdang Perdana Block"],
+    routePath: "M16,36 C30,18 72,18 86,38 C72,60 30,60 16,36",
+    route: routeOf("serdang-perdana"),
+    capturedKm2: Number(areaKm2(routeOf("serdang-perdana") ?? []).toFixed(2)),
+    splitSecs: mockSplits("5:54", 5.0, [65, 68, 70, 74, 76]),
+    kudosBy: ["aisha", "marcus", "dev"],
+    comments: 9,
+    dayLabel: "Yesterday",
+    kudos: 31,
+    likedByMe: true,
+    wellbeingTag: "Beginner-Friendly Pace Crew",
+  },
+];
+
 export const INITIAL_MERCHANTS: MerchantPromo[] = [
   {
     id: "m1",
     shopName: "RunFuel Espresso & Electrolytes",
     category: "Healthy Fuel",
     accentColor: "#FC4C02",
-    distanceLabel: "180m · KLCC Loop",
-    zoneId: "z1",
-    zoneName: "KLCC Fountain Loop",
+    distanceLabel: "180m · Radin Anum",
+    zoneId: "radin-anum",
+    zoneName: "Radin Anum Loop",
     headline: "Post-Run Recovery Fuel",
     productTitle: "Iced Matcha + Coconut Electrolyte Bottle",
     originalPrice: "RM 22.00",
@@ -204,7 +398,7 @@ export const INITIAL_MERCHANTS: MerchantPromo[] = [
     discountBadge: "38% OFF",
     description:
       "Cold-pressed electrolytes + ceremonial matcha blend tailored for humid morning runs.",
-    unlockRequirement: "Hold KLCC Fountain Loop",
+    unlockRequirement: "Hold Radin Anum Loop",
     unlocked: true,
     claimed: false,
     promoCode: "PAOLA-FUEL-88",
@@ -216,9 +410,9 @@ export const INITIAL_MERCHANTS: MerchantPromo[] = [
     shopName: "StrideLab Physio & Recovery",
     category: "Recovery & Physio",
     accentColor: "#00C2A8",
-    distanceLabel: "320m · Lakefront",
-    zoneId: "z4",
-    zoneName: "Lakefront West",
+    distanceLabel: "320m · Jalan Pasai",
+    zoneId: "jalan-pasai",
+    zoneName: "Jalan Pasai Loop",
     headline: "Non-Diagnostic Gait & Mobility",
     productTitle: "20-Min Normatec Compression + Gait Screen",
     originalPrice: "RM 75.00",
@@ -226,7 +420,7 @@ export const INITIAL_MERCHANTS: MerchantPromo[] = [
     discountBadge: "61% OFF",
     description:
       "Preventive runner recovery lounge with certified physiotherapists & stride feedback.",
-    unlockRequirement: "Hold Lakefront West",
+    unlockRequirement: "Hold Jalan Pasai Loop",
     unlocked: true,
     claimed: false,
     promoCode: "STRIDE-WELL-20",
@@ -238,17 +432,17 @@ export const INITIAL_MERCHANTS: MerchantPromo[] = [
     shopName: "SoleMate Performance Lab",
     category: "Running Gear",
     accentColor: "#F59E0B",
-    distanceLabel: "450m · Bukit Bintang",
-    zoneId: "z6",
-    zoneName: "Bukit Bintang Mile",
+    distanceLabel: "450m · APU Campus",
+    zoneId: "apu-campus",
+    zoneName: "APU Campus Loop",
     headline: "Capture Turf to Unlock Drop",
     productTitle: "Carbon-Weave Anti-Blister Crew Socks (2-Pack)",
     originalPrice: "RM 68.00",
     promoPrice: "RM 39.00",
     discountBadge: "42% OFF",
     description:
-      "Breathable arch-locked marathon socks. Capture Bukit Bintang Mile to unlock instant voucher.",
-    unlockRequirement: "Capture Bukit Bintang Mile",
+      "Breathable arch-locked marathon socks. Take the APU Campus Loop from Marcus to unlock.",
+    unlockRequirement: "Capture APU Campus Loop",
     unlocked: false,
     claimed: false,
     promoCode: "SOLE-TURF-42",
@@ -260,9 +454,9 @@ export const INITIAL_MERCHANTS: MerchantPromo[] = [
     shopName: "GreenBowl Community Kitchen",
     category: "Wellbeing",
     accentColor: "#22C55E",
-    distanceLabel: "240m · Bangsar",
-    zoneId: "z7",
-    zoneName: "Bangsar Promenade",
+    distanceLabel: "240m · Jalan Pasai",
+    zoneId: "jalan-pasai",
+    zoneName: "Jalan Pasai Loop",
     headline: "Balanced Nutrition Partner",
     productTitle: "High-Protein Quinoa & Herb Salmon Bowl",
     originalPrice: "RM 28.00",
@@ -270,7 +464,7 @@ export const INITIAL_MERCHANTS: MerchantPromo[] = [
     discountBadge: "32% OFF",
     description:
       "Nutritionist-designed post-run recovery meal with local greens and slow carbs.",
-    unlockRequirement: "Hold Bangsar Promenade",
+    unlockRequirement: "Hold Jalan Pasai Loop",
     unlocked: true,
     claimed: true,
     promoCode: "GREEN-PAO-32",
@@ -282,9 +476,9 @@ export const INITIAL_MERCHANTS: MerchantPromo[] = [
     shopName: "Herbal Tonic & Cool-Down Bar",
     category: "Healthy Fuel",
     accentColor: "#EC4899",
-    distanceLabel: "610m · Chinatown",
-    zoneId: "z12",
-    zoneName: "Chinatown Heritage",
+    distanceLabel: "610m · Tasik Selatan",
+    zoneId: "tasik-selatan",
+    zoneName: "Tasik Selatan Loop",
     headline: "Steal Marcus's Turf Deal",
     productTitle: "Chilled Luo Han Guo Hydration Flask",
     originalPrice: "RM 14.00",
@@ -292,12 +486,50 @@ export const INITIAL_MERCHANTS: MerchantPromo[] = [
     discountBadge: "50% OFF",
     description:
       "Natural zero-sugar cooling botanical drink crafted for urban heat recovery.",
-    unlockRequirement: "Capture Chinatown Heritage",
+    unlockRequirement: "Capture Tasik Selatan Loop",
     unlocked: false,
     claimed: false,
     promoCode: "HERB-CHILL-50",
     rating: 4.6,
     coordinates: [348, 412],
+  },
+];
+
+export const TURF_EVENTS: TurfEvent[] = [
+  {
+    id: "te1",
+    actorId: "marcus",
+    targetId: "you",
+    zoneName: "Merah Silu Circuit",
+    action: "stole",
+    timeAgo: "24m ago",
+    pointsDelta: 160,
+  },
+  {
+    id: "te2",
+    actorId: "aisha",
+    targetId: "meilin",
+    zoneName: "Jalan Perkasa Loop",
+    action: "stole",
+    timeAgo: "54m ago",
+    pointsDelta: 155,
+  },
+  {
+    id: "te3",
+    actorId: "you",
+    zoneName: "Radin Anum Loop",
+    action: "defended",
+    timeAgo: "2h ago",
+    pointsDelta: 60,
+  },
+  {
+    id: "te4",
+    actorId: "dev",
+    targetId: "you",
+    zoneName: "Jalan Pasai Loop",
+    action: "challenged",
+    timeAgo: "3h ago",
+    pointsDelta: 0,
   },
 ];
 
@@ -310,7 +542,7 @@ export const WELLBEING_SERVICES: WellbeingService[] = [
     description:
       "Join inclusive, no-drop 5:30–7:30/km walking and jogging groups led by trained peer ambassadors for social connection & stress relief.",
     availability: "Daily · 6:45 AM & 6:30 PM",
-    distance: "Perdana Botanical & Merdeka Commons",
+    distance: "APU Campus & Bukit Jalil Park",
     actionLabel: "RSVP Tonight's Crew",
     nonDiagnosticNote: "Social & preventive wellbeing support — non-clinical.",
   },
@@ -322,7 +554,7 @@ export const WELLBEING_SERVICES: WellbeingService[] = [
     description:
       "Connect directly with local physiotherapists, community sports clinics, and free public stretching workshops when soreness lingers.",
     availability: "Mon–Sun · 8:00 AM – 8:00 PM",
-    distance: "320m from Lakefront West",
+    distance: "320m from Jalan Pasai Loop",
     actionLabel: "Navigate to Hub",
     nonDiagnosticNote: "Service navigation only; not a medical diagnosis.",
   },
@@ -375,4 +607,79 @@ export const SIMULATED_RUN_WAYPOINTS: RunWaypoint[] = [
   { x: 296, y: 316, zoneId: "z8", kmMark: 3.78, paceSec: 302, hr: 162 },
   { x: 222, y: 308, zoneId: "z8", kmMark: 4.24, paceSec: 306, hr: 158 },
   { x: 216, y: 252, zoneId: "z5", kmMark: 4.68, paceSec: 314, hr: 149 },
+];
+
+// ---- Your profile: training history for the "You" tab -------------------
+
+export const WEEKLY_GOAL_KM = 40;
+
+/** Kilometres run in each of the last 12 weeks, oldest first. The last week is filled in live. */
+export const WEEKLY_HISTORY_KM: number[] = [
+  18.2, 22.5, 0, 26.1, 30.4, 24.8, 31.9, 28.3, 35.6, 33.0, 38.7,
+];
+
+/** This week's runs, Monday first, in km (0 means a rest day). */
+export const THIS_WEEK_KM: number[] = [6.1, 0, 8.4, 5.2, 0, 8.7, 6.42];
+
+export interface PersonalBest {
+  label: string;
+  time: string;
+  date: string;
+}
+
+export const PERSONAL_BESTS: PersonalBest[] = [
+  { label: "1 km", time: "4:21", date: "Oct 12" },
+  { label: "5 km", time: "24:38", date: "Nov 3" },
+  { label: "10 km", time: "52:10", date: "Sep 28" },
+  { label: "Longest run", time: "14.2 km", date: "Aug 17" },
+];
+
+export const PROFILE_STATS = {
+  followers: 128,
+  following: 96,
+  yearKm: 1186,
+  yearRuns: 172,
+  allTimeKm: 2410,
+  allTimeRuns: 361,
+};
+
+// ---- Deal Battles: compete for a shop's deal by running its loop -----------
+
+/** Only this many laps a day count, so the battle never rewards over-training. */
+export const BATTLE_DAILY_LAP_CAP = 3;
+
+export const INITIAL_BATTLES: DealBattle[] = [
+  {
+    id: "b1",
+    merchantId: "m1",
+    territoryId: "radin-anum",
+    topPrize: "Free iced matcha + electrolyte bottle",
+    podiumReward: "50% off",
+    everyoneReward: "20% off",
+    endsLabel: "Sun 11:59 PM",
+    laps: { marcus: 6, you: 5, aisha: 3, dev: 2, meilin: 1 },
+    yourLapsToday: 1,
+  },
+  {
+    id: "b2",
+    merchantId: "m3",
+    territoryId: "apu-campus",
+    topPrize: "Free anti-blister crew socks",
+    podiumReward: "50% off",
+    everyoneReward: "20% off",
+    endsLabel: "Sun 11:59 PM",
+    laps: { marcus: 4, aisha: 2, meilin: 1 },
+    yourLapsToday: 0,
+  },
+  {
+    id: "b3",
+    merchantId: "m4",
+    territoryId: "jalan-pasai",
+    topPrize: "Free salmon recovery bowl",
+    podiumReward: "40% off",
+    everyoneReward: "15% off",
+    endsLabel: "Sun 11:59 PM",
+    laps: { you: 7, dev: 5, meilin: 4 },
+    yourLapsToday: 0,
+  },
 ];

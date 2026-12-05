@@ -154,7 +154,10 @@ export function buildView(world: LiveWorld, now: number, liked: Set<string>): Wo
       splits: [],
       zonesCaptured: r.captured,
       routePath: routeSvgPath(r.route),
+      route: r.route,
       kudos: liked.has(r.id) ? 1 : 0,
+      kudosBy: [],
+      comments: 0,
       likedByMe: liked.has(r.id),
       wellbeingTag: r.captured.length > 0 ? "Territory Run" : "Easy Run",
     }));
