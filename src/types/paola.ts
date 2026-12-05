@@ -1,9 +1,10 @@
-export type OwnerId = "you" | "marcus" | "aisha" | "meilin" | "dev" | "neutral";
+/** A runner id from the server. "you" is the runner on this phone; "neutral" marks unowned mock zones. */
+export type OwnerId = string;
 
 export type TabKey = "feed" | "map" | "run" | "leaderboard" | "merchants";
 
 export interface RunnerFriend {
-  id: Exclude<OwnerId, "neutral">;
+  id: OwnerId;
   name: string;
   handle: string;
   initials: string;
@@ -38,7 +39,7 @@ export interface TerritoryZone {
 
 export interface RunActivity {
   id: string;
-  runnerId: Exclude<OwnerId, "neutral">;
+  runnerId: OwnerId;
   title: string;
   timeAgo: string;
   distanceKm: number;
@@ -99,8 +100,8 @@ export interface WellbeingService {
 
 export interface TurfEvent {
   id: string;
-  actorId: Exclude<OwnerId, "neutral">;
-  targetId?: Exclude<OwnerId, "neutral">;
+  actorId: OwnerId;
+  targetId?: OwnerId;
   zoneName: string;
   action: "captured" | "stole" | "defended" | "challenged";
   timeAgo: string;

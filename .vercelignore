@@ -1,0 +1,7 @@
+# Keep local-only files out of Vercel CLI uploads.
+/data
+.env*
+!.env.example
+*.tsbuildinfo
+/.next
+/node_modules

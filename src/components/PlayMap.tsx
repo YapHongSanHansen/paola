@@ -10,9 +10,10 @@ import {
   LatLng,
   distanceKm,
 } from "@/data/apuPlayArea";
-import { RUNNER_PROFILES } from "@/data/mockData";
+import { LANDMARKS } from "@/data/landmarks";
 import { Territory } from "@/data/territories";
 import { LocationState } from "@/hooks/useGeolocation";
+import { WebGLOverlayViewClass, addLandmarkModels } from "@/components/landmarkModels";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 // A vector Map ID turns on tilt and Google's 3D buildings. DEMO_MAP_ID is
@@ -50,6 +51,7 @@ interface GoogleMapsLibrary {
   Polygon: new (options: object) => GooglePolygon;
   Polyline: new (options: object) => GooglePolyline;
   Circle: new (options: object) => GoogleCircle;
+  WebGLOverlayView: WebGLOverlayViewClass;
 }
 
 declare global {
@@ -94,6 +96,8 @@ function metersPerPixel(zoom: number): number {
 interface PlayMapProps {
   className?: string;
   territories: Territory[];
+  /** Map colour for each territory owner id. */
+  ownerColors: Record<string, string>;
   /** A territory to outline more strongly, e.g. one just captured. */
   highlightId?: string | null;
   location: LocationState;
@@ -103,10 +107,10 @@ interface PlayMapProps {
   trail: LatLng[];
   /** Change the nonce to pan the map to a position. */
   focus: { position: LatLng; nonce: number } | null;
-  /** Tilt the map to show 3D buildings while it's within 2 km of APU. */
+  /** Tilt the map to show 3D buildings while it's within APU_3D_RADIUS_KM of APU. */
   view3d: boolean;
   onCenterChange?: (center: LatLng) => void;
-  /** Called when the map centre moves into or out of the 2 km 3D zone. */
+  /** Called when the map centre moves into or out of the 3D zone (APU_3D_RADIUS_KM). */
   on3dZoneChange?: (inside: boolean) => void;
 }
 
@@ -118,6 +122,7 @@ interface Built {
 export default function PlayMap({
   className = "",
   territories,
+  ownerColors,
   highlightId,
   location,
   runner,
@@ -147,6 +152,7 @@ export default function PlayMap({
     if (!API_KEY || !container) return;
     let cancelled = false;
     const overlays: GoogleOverlay[] = [];
+    let removeLandmarks: (() => void) | null = null;
 
     loadMapsLibrary(API_KEY)
       .then((lib) => {
@@ -196,6 +202,9 @@ export default function PlayMap({
           })
         );
 
+        // Hi3D landmark models (public/models/).
+        removeLandmarks = addLandmarkModels(map, lib.WebGLOverlayView, LANDMARKS);
+
         map.addListener("idle", () => {
           const c = map.getCenter();
           if (!c) return;
@@ -221,6 +230,7 @@ export default function PlayMap({
     return () => {
       cancelled = true;
       overlays.forEach((o) => o.setMap(null));
+      removeLandmarks?.();
     };
   }, []);
 
@@ -237,7 +247,7 @@ export default function PlayMap({
       }
     });
     for (const t of territories) {
-      const color = RUNNER_PROFILES[t.ownerId].color;
+      const color = ownerColors[t.ownerId] ?? "#94A3B8";
       const style = {
         paths: t.path,
         fillColor: color,
@@ -251,7 +261,7 @@ export default function PlayMap({
       if (existing) existing.setOptions(style);
       else polys.set(t.id, new built.lib.Polygon({ map: built.map, clickable: false, ...style }));
     }
-  }, [built, territories, highlightId]);
+  }, [built, territories, ownerColors, highlightId]);
 
   // Run trail.
   const trailLine = useRef<GooglePolyline | null>(null);

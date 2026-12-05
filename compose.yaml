@@ -1,0 +1,53 @@
+# PaoLa API on the home server: /srv/projects/paola
+# Public traffic: Cloudflare Tunnel -> Traefik (127.0.0.1:8080) -> this container.
+# No host ports are published; Traefik reaches the app over the "proxy" network.
+# The frontend runs on Vercel and calls this API (allowed by PAOLA_ALLOWED_ORIGINS).
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        # Optional here: only needed if this server should also serve the map pages.
+        NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${NEXT_PUBLIC_GOOGLE_MAPS_API_KEY:-}
+        NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID: ${NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID:-}
+    image: paola-app:local
+    container_name: paola-app
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    volumes:
+      # SQLite database (runners, territories, captures, runs)
+      - /mnt/Storage1/app-data/paola/data:/app/data
+      # Database backups written by scripts/backup-db.mjs
+      - /mnt/Storage1/backups/paola:/app/backups
+
+    networks:
+      - proxy
+
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.paola.rule=Host(`${APP_DOMAIN}`)
+      - traefik.http.routers.paola.entrypoints=web
+      - traefik.http.services.paola.loadbalancer.server.port=3000
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  proxy:
+    external: true

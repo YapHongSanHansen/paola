@@ -4,14 +4,14 @@ import React, { useState } from "react";
 import { Crown, Flame, Medal, Trophy } from "lucide-react";
 import { areaKm2 } from "@/data/apuPlayArea";
 import { Territory } from "@/data/territories";
-import { OwnerId, RunnerFriend, TurfEvent } from "@/types/paola";
+import { RunnerFriend, TurfEvent } from "@/types/paola";
 
 type RankBy = "area" | "distance";
 
 const countTerritories = (n: number) => `${n} ${n === 1 ? "territory" : "territories"}`;
 
 interface LeaderboardTabProps {
-  runners: Record<Exclude<OwnerId, "neutral">, RunnerFriend>;
+  runners: Record<string, RunnerFriend>;
   territories: Territory[];
   events: TurfEvent[];
 }
@@ -39,7 +39,7 @@ export default function LeaderboardTab({
     );
 
   const yourIndex = ranked.findIndex((r) => r.id === "you");
-  const you = ranked[yourIndex];
+  const you = yourIndex >= 0 ? ranked[yourIndex] : null;
 
   return (
     <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-24 space-y-4">
@@ -47,13 +47,14 @@ export default function LeaderboardTab({
       <section className="rounded-3xl bg-gradient-to-br from-orange-50 via-white to-slate-50 border border-[#FC4C02]/25 p-4 space-y-3 shadow-sm">
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#FC4C02]">
-            <Trophy className="w-3.5 h-3.5" /> This Week&apos;s Leaderboard
+            <Trophy className="w-3.5 h-3.5" /> Leaderboard
           </span>
-          <span className="text-[10px] font-semibold text-slate-500">
-            Resets Sun 11:59 PM
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Live
           </span>
         </div>
 
+        {you ? (
         <div className="flex items-end justify-between">
           <div>
             <div className="text-[11px] text-slate-500">Your rank</div>
@@ -80,6 +81,11 @@ export default function LeaderboardTab({
             </div>
           </div>
         </div>
+        ) : (
+          <p className="text-xs text-slate-600">
+            Pick a runner name on the Home tab to join the ranking.
+          </p>
+        )}
 
         {/* Rank-by toggle */}
         <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
@@ -107,6 +113,9 @@ export default function LeaderboardTab({
 
       {/* Rankings */}
       <section className="rounded-3xl bg-white border border-slate-200 p-4 space-y-2 shadow-sm">
+        {ranked.length === 0 && (
+          <p className="text-xs text-slate-500">No runners yet. Be the first!</p>
+        )}
         {ranked.map((runner, index) => {
           const isYou = runner.id === "you";
           return (
@@ -158,6 +167,8 @@ export default function LeaderboardTab({
                 <div className="text-[10px] text-slate-500 font-mono">
                   {rankBy === "area"
                     ? countTerritories(runner.territoryCount)
+                    : runner.avgPace === "--:--"
+                    ? "No runs this week"
                     : `${runner.avgPace}/km avg`}
                 </div>
               </div>
@@ -172,6 +183,11 @@ export default function LeaderboardTab({
           <Flame className="w-4 h-4 text-[#FC4C02]" /> Recent Captures
         </h3>
         <div className="space-y-2">
+          {events.length === 0 && (
+            <p className="text-xs text-slate-500">
+              No captures yet. Run a loop to claim the first territory.
+            </p>
+          )}
           {events.map((ev) => {
             const actor = runners[ev.actorId];
             const target = ev.targetId ? runners[ev.targetId] : null;

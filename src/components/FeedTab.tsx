@@ -14,16 +14,11 @@ import {
   ThumbsUp,
   Timer,
 } from "lucide-react";
-import {
-  MerchantPromo,
-  OwnerId,
-  RunActivity,
-  RunnerFriend,
-} from "@/types/paola";
+import { MerchantPromo, RunActivity, RunnerFriend } from "@/types/paola";
 
 interface FeedTabProps {
   activities: RunActivity[];
-  runners: Record<Exclude<OwnerId, "neutral">, RunnerFriend>;
+  runners: Record<string, RunnerFriend>;
   yourAreaKm2: number;
   yourTerritoryCount: number;
   rivalTerritoryCount: number;
@@ -48,7 +43,7 @@ export default function FeedTab({
   onOpenMerchants,
   onOpenWellbeing,
 }: FeedTabProps) {
-  const you = runners.you;
+  const you = runners.you ?? { weeklyKm: 0, avgPace: "--:--", streakDays: 0 };
 
   return (
     <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-24 space-y-4">
@@ -174,6 +169,12 @@ export default function FeedTab({
           <span className="text-[11px] text-slate-400">Live Friends Feed</span>
         </div>
 
+        {activities.length === 0 && (
+          <p className="rounded-3xl bg-white border border-slate-200 p-4 text-xs text-slate-500">
+            No runs in the last 7 days. Finish a run and it shows up here for everyone.
+          </p>
+        )}
+
         {activities.map((act) => {
           const runner = runners[act.runnerId];
           return (
@@ -218,9 +219,9 @@ export default function FeedTab({
                 </h4>
                 {act.zonesCaptured.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                    {act.zonesCaptured.map((zoneName) => (
+                    {act.zonesCaptured.map((zoneName, i) => (
                       <span
-                        key={zoneName}
+                        key={`${zoneName}-${i}`}
                         className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border"
                         style={{
                           backgroundColor: `${runner.color}1F`,
@@ -319,13 +320,17 @@ export default function FeedTab({
                     <ThumbsUp className="w-3.5 h-3.5" />
                     <span>{act.kudos} Kudos</span>
                   </button>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                    <Heart className="w-3 h-3 text-rose-500" /> {act.avgHr} bpm
-                  </span>
+                  {act.avgHr > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                      <Heart className="w-3 h-3 text-rose-500" /> {act.avgHr} bpm
+                    </span>
+                  )}
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                  <Activity className="w-3 h-3 text-[#00A38D]" /> +{act.elevationM}m
-                </span>
+                {act.elevationM > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                    <Activity className="w-3 h-3 text-[#00A38D]" /> +{act.elevationM}m
+                  </span>
+                )}
               </div>
             </article>
           );

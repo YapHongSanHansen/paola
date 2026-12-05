@@ -10,7 +10,7 @@ export const APU_CENTER: LatLng = { lat: 3.056069, lng: 101.700466 };
 export const APU_RADIUS_KM = 5;
 
 /** The tilted 3D-buildings view is only used within this distance of APU. */
-export const APU_3D_RADIUS_KM = 2;
+export const APU_3D_RADIUS_KM = 3;
 
 const METERS_PER_DEG_LAT = 110_574;
 const METERS_PER_DEG_LNG = 111_320 * Math.cos((APU_CENTER.lat * Math.PI) / 180);
@@ -47,8 +47,8 @@ export function distanceKm(a: LatLng, b: LatLng): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
-/** Flat x/y metres relative to APU — accurate enough within a few km. */
-function toMeters(p: LatLng): [number, number] {
+/** Flat x/y metres (east, north) relative to APU — accurate enough within a few km. */
+export function toMeters(p: LatLng): [number, number] {
   return [
     (p.lng - APU_CENTER.lng) * METERS_PER_DEG_LNG,
     (p.lat - APU_CENTER.lat) * METERS_PER_DEG_LAT,

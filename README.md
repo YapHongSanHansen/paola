@@ -12,7 +12,7 @@ Territory running for students. Claim your campus, one run at a time.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?logo=tailwindcss&logoColor=white)
 ![Status](https://img.shields.io/badge/status-prototype-FC4C02)
 
-[About](#about) · [Features](#features) · [Quick start](#quick-start) · [Roadmap](#roadmap) · [API keys](#api-keys) · [3D assets](#3d-assets-with-hi3d) · [Project structure](#project-structure)
+[About](#about) · [Features](#features) · [Quick start](#quick-start) · [Live backend](#live-backend) · [Roadmap](#roadmap) · [API keys](#api-keys) · [Deploying](#deploying) · [3D assets](#3d-assets-with-hi3d) · [Project structure](#project-structure)
 
 </div>
 
@@ -28,36 +28,38 @@ Strava is built for tracking runs. KYRO showed that turning runs into territory 
 - **Care built in.** The app has a mood check-in, links to campus counselling and peer-support run crews, and safe, well-lit routes. It never diagnoses anything.
 
 > [!NOTE]
-> **PaoLa is an early prototype.** It runs in the browser on mock data. There are no accounts, no real GPS, and nothing is saved.
+> **PaoLa is an early prototype.** Runners, territories, captures and runs are real: they're saved on the server and update live on every phone. Shops and the Care Hub still use sample content, and there are no passwords yet (your runner name is remembered on your phone).
 
 ## Features
 
-The prototype runs inside an iPhone 16 Pro Max frame and uses sample data from Kuala Lumpur.
+The prototype runs inside an iPhone 16 Pro Max frame.
 
 PaoLa opens on a full-screen Google Map of the 5 km play area around APU. Every runner's territory is drawn in their colour, and a panel at the bottom holds the rest of the app.
 
 | Section | What it does |
 | --- | --- |
-| **Home** | The map, your live location, and who owns the area in the middle of the map. Switch between *Everyone* and *My Territory*. |
+| **Home** | The map, your live location, and who owns the area in the middle of the map. Switch between *Everyone* and *My Territory*. On your first visit, pick a runner name here. |
 | **Run** (orange button) | Run a closed loop along the roads and the area inside becomes yours. Rival territories inside your loop change hands. |
-| **Feed** | Your runs and your friends' runs, with kudos |
-| **Ranks** | This week's leaderboard by territory (km²) or distance, plus recent captures |
+| **Feed** | Everyone's runs from the last 7 days |
+| **Ranks** | Live leaderboard by territory (km²) or this week's distance, plus recent captures |
 | **Shops** | Perks from shops near campus, plus a *Merchant Studio* preview |
 
 The heart button on the map opens the **Care Hub** wellbeing check-in. After each run, a summary shows your stats and the territory you captured.
 
-**Real GPS or demo:** on a phone opened from an `https://` link, inside the play area, a run uses your real GPS. Anywhere else, the Run button plays a demo lap around APU that captures Marcus's *APU Campus Loop*.
+**Real GPS or demo:** on a phone opened from an `https://` link, inside the play area, a run uses your real GPS and its captures count for everyone. Anywhere else, the Run button plays a demo lap around APU as a preview; it doesn't capture anything.
 
 ## Quick start
 
-You need Node.js 20.9 or newer.
+You need Node.js 24 or newer (PaoLa uses the SQLite built into Node).
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). The first visit creates the database at `data/paola.db` (Git ignores it).
+
+To test captures without running outside, add `NEXT_PUBLIC_PAOLA_DEMO_CAPTURES=1` to `.env.local` and restart. The demo lap then captures for real, so you can watch it appear in a second browser window. Never set this on the server.
 
 | Script | Purpose |
 | --- | --- |
@@ -66,12 +68,30 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run start` | Serve the production build |
 | `npm run lint` | Run ESLint |
 
+## Live backend
+
+PaoLa's backend is part of the same Next.js app, so there's no separate service to sign up for:
+
+- **Database:** a SQLite file (`data/paola.db`) opened with Node's built-in `node:sqlite`. Tables: runners, territories, capture events and runs.
+- **Live updates:** every open phone keeps a connection to `/api/live` ([Server-Sent Events](https://developer.mozilla.org/docs/Web/API/Server-sent_events)). When someone captures a territory, finishes a run or joins, every map and leaderboard updates within a second.
+- **Fair play:** the server, not the phone, decides captures. It rejects loops that aren't closed, leave the 5 km area, are too small or too big, or go faster than running pace (7 m/s). Each runner can capture at most once every 15 seconds.
+- **Identity:** joining creates a runner with a secret token. The phone keeps it and sends it as a `Bearer` token, which also works when the frontend is on another site. Only a hash of the token is stored.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/live` | Snapshot, then live updates |
+| `POST /api/join` | Pick a runner name |
+| `POST /api/captures` | Submit a closed loop |
+| `POST /api/runs` | Save a finished run |
+| `GET /api/me` | Who this phone's runner is |
+| `GET /api/health` | Health check |
+
 ## Roadmap
 
 - [x] Clickable prototype with mock data
 - [x] **Real campus map:** Google Map around APU, limited to a 5 km play area, with your live location
-- [ ] **Accounts:** sign-up limited to university email addresses
-- [ ] **Database:** save users, runs, zones, and zone owners
+- [ ] **Accounts:** sign-up limited to university email addresses (today: a runner name per phone)
+- [x] **Database and live updates:** runners, territories, captures and runs, shared live between phones
 - [x] **Real GPS runs:** record your route and capture the area inside each closed loop (works in the browser while the screen is on)
 - [ ] **Leagues:** hall vs hall, faculty vs faculty, university vs university
 - [ ] **Mobile app:** keep recording runs when the screen is off
@@ -82,29 +102,17 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## API keys
 
-**The prototype needs no API keys.** Add each key only when you build the feature that uses it.
+**Only Google Maps needs a key.** The database and live updates are built in. Add the optional keys only when you build the feature that uses them.
 
 | Service | Used for | Environment variables |
 | --- | --- | --- |
 | [Google Maps](https://developers.google.com/maps/documentation/javascript) | The real map around APU, with 3D buildings | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` |
-| [Clerk](https://clerk.com) | Sign-up and login with university email | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
-| [Neon](https://neon.com) | Postgres database. Its PostGIS extension works out which zones a route crosses. | `DATABASE_URL` |
 | Hi3D via [fal.ai](https://fal.ai/models/hitem3d/hi3d/v3.0/image-to-3d) *(optional)* | Making 3D models inside the app | `FAL_KEY` |
 | [Strava API](https://developers.strava.com) *(optional)* | Importing past runs | `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` |
 
 GPS needs no key, because the browser's Geolocation API is free.
 
 ### Setup
-
-Clerk and Neon install through the Vercel Marketplace, which creates their keys for you:
-
-```bash
-vercel login
-vercel link
-vercel integration add clerk
-vercel integration add neon
-vercel env pull .env.local
-```
 
 For Google Maps:
 
@@ -118,17 +126,13 @@ The **3D** button tilts the map so buildings stand up, within 2 km of APU (`APU_
 
 A key can't be limited to a location. Instead, the map itself is locked to 5 km around APU (`APU_RADIUS_KM` in `src/data/apuPlayArea.ts`).
 
-Your live location only works over `https://` (or on `localhost`). To use PaoLa on your phone while running, open it from an `https://` link, such as a Vercel deployment.
+Your live location only works over `https://` (or on `localhost`). To use PaoLa on your phone while running, open it from an `https://` link, such as the home server deployment.
 
 Your `.env.local` file will end up looking like this:
 
 ```dotenv
-# Required as the app grows
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=
 NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID=
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
-CLERK_SECRET_KEY=
-DATABASE_URL=
 
 # Optional
 FAL_KEY=
@@ -143,6 +147,16 @@ STRAVA_CLIENT_SECRET=
 > **Two limits to plan around:**
 > - **GPS on the web:** a web page only records a run while it's open with the screen on. Background recording, the way Strava and KYRO do it, needs a native mobile app.
 > - **Strava data:** Strava's API agreement only lets an app show a user's Strava data to that same user. A territory game shows runs to other players, so imported Strava runs probably can't be used to claim territory. Read Strava's current agreement before you build this.
+
+## Deploying
+
+The frontend runs on **Vercel** and the API runs on a **home server** (Docker Compose, Traefik and Cloudflare Tunnel):
+
+- **Vercel:** set `NEXT_PUBLIC_PAOLA_API_URL` to the API's address, plus your Maps key.
+- **Home server:** set `PAOLA_ALLOWED_ORIGINS` to the Vercel address.
+- **Locally:** leave both empty, and one `npm run dev` serves everything.
+
+The repo includes the `Dockerfile` and `compose.yaml`. [DEPLOY.md](DEPLOY.md) has the step-by-step commands, plus backups and updates.
 
 ## 3D assets with Hi3D
 
@@ -172,11 +186,13 @@ STRAVA_CLIENT_SECRET=
 ```
 src/
 ├── app/
+│   ├── api/                    # live, join, captures, runs, health
 │   ├── layout.tsx              # Metadata, viewport, global styles
 │   ├── page.tsx                # Renders <PaolaApp />
 │   └── globals.css
 ├── components/
 │   ├── PaolaApp.tsx            # Map-first layout, bottom panel, run + capture logic
+│   ├── JoinCard.tsx            # Pick a runner name
 │   ├── IPhone16ProMaxShell.tsx # Phone frame + Dynamic Island run timer
 │   ├── FeedTab.tsx
 │   ├── PlayMap.tsx             # Full-screen Google Map: territories, route, GPS dot
@@ -187,14 +203,23 @@ src/
 │   └── PostRunSummaryModal.tsx
 ├── data/
 │   ├── apuPlayArea.ts          # APU location, 5 km play area, distance/area helpers
-│   ├── territories.ts          # Mock territories (real road loops near APU) + demo lap
-│   └── mockData.ts             # Mock runners, runs, shops, and services
+│   ├── territories.ts          # Territory type + demo lap route
+│   └── mockData.ts             # Sample shops and Care Hub services
 ├── hooks/
-│   └── useGeolocation.ts       # Watches the phone's GPS
+│   ├── useGeolocation.ts       # Watches the phone's GPS
+│   └── useLiveWorld.ts         # Live connection to the server
 ├── lib/
-│   └── loopCapture.ts          # Detects closed loops and walks the demo lap
+│   ├── liveTypes.ts            # Data shared by server and browser
+│   ├── loopCapture.ts          # Detects closed loops and walks the demo lap
+│   └── worldView.ts            # Turns live data into what the screens show
+├── server/
+│   ├── db.ts                   # SQLite database and tables
+│   ├── live.ts                 # Sends updates to every open phone
+│   ├── world.ts                # Joining, capture rules, runs
+│   └── http.ts                 # Cookies and JSON helpers
 └── types/
-    └── paola.ts                # Shared TypeScript types
+    ├── paola.ts                # Shared TypeScript types
+    └── node-sqlite.d.ts        # Types for node:sqlite
 ```
 
-To change the zones, friends, shops, or demo route, edit `src/data/mockData.ts`.
+To change the shops, Care Hub services, or demo route, edit `src/data/mockData.ts` and `src/data/territories.ts`.

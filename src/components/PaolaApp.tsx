@@ -19,41 +19,36 @@ import LeaderboardTab from "@/components/LeaderboardTab";
 import MerchantsTab from "@/components/MerchantsTab";
 import WellbeingModal from "@/components/WellbeingModal";
 import PostRunSummaryModal from "@/components/PostRunSummaryModal";
+import JoinCard from "@/components/JoinCard";
+import { INITIAL_MERCHANTS, INITIAL_ZONES, WELLBEING_SERVICES } from "@/data/mockData";
 import {
-  INITIAL_ACTIVITIES,
-  INITIAL_MERCHANTS,
-  INITIAL_ZONES,
-  RUNNER_PROFILES,
-  TURF_EVENTS,
-  WELLBEING_SERVICES,
-} from "@/data/mockData";
-import {
+  APU_3D_RADIUS_KM,
   APU_CENTER,
   APU_RADIUS_KM,
   LatLng,
   areaKm2,
-  centroid,
   distanceKm,
   isInside,
 } from "@/data/apuPlayArea";
-import {
-  DEMO_RUN_LOOP,
-  INITIAL_TERRITORIES,
-  RunnerId,
-  Territory,
-} from "@/data/territories";
+import { DEMO_RUN_LOOP } from "@/data/territories";
 import { LocationState, useGeolocation } from "@/hooks/useGeolocation";
+import { LiveStatus, useLiveWorld } from "@/hooks/useLiveWorld";
 import { findClosedLoop, pointAlongLoop } from "@/lib/loopCapture";
-import { MerchantPromo, RunActivity, RunnerFriend, TurfEvent } from "@/types/paola";
+import { YOU, buildView, formatPace, thinRoute } from "@/lib/worldView";
+import { MerchantPromo } from "@/types/paola";
 
 type Section = "home" | "feed" | "leaderboard" | "shops";
 
 interface ActiveRun {
   source: "gps" | "demo";
   paused: boolean;
+  /** When the run started (ms since 1970). */
+  startedAt: number;
   seconds: number;
   distanceKm: number;
   trail: LatLng[];
+  /** When each trail point was recorded (ms since 1970). */
+  times: number[];
   /** Trail index after the last capture; only later points can close a new loop. */
   loopStart: number;
   demoMeters: number;
@@ -73,6 +68,8 @@ const DEMO_SPEED_MPS = 3.4; // about 4:54 per km
 const DEMO_FAST_FORWARD = 12; // one demo lap of APU takes about 45 seconds
 const MIN_GPS_STEP_M = 5;
 const MAX_GPS_ACCURACY_M = 35;
+/** Demo laps capture for real only in local testing (see README). */
+const DEMO_CAPTURES = process.env.NEXT_PUBLIC_PAOLA_DEMO_CAPTURES === "1";
 
 const NAV: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: "home", label: "Home", icon: <Home className="w-5 h-5" /> },
@@ -81,11 +78,11 @@ const NAV: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: "shops", label: "Shops", icon: <ShoppingBag className="w-5 h-5" /> },
 ];
 
-function formatPace(seconds: number, km: number): string {
-  if (km < 0.05) return "--:--";
-  const perKm = Math.round(seconds / km);
-  return `${Math.floor(perKm / 60)}:${String(perKm % 60).padStart(2, "0")}`;
-}
+const LIVE_BADGE: Record<LiveStatus, { label: string; dot: string }> = {
+  live: { label: "Live", dot: "bg-emerald-500" },
+  connecting: { label: "Connecting", dot: "bg-amber-400 animate-pulse" },
+  offline: { label: "Offline", dot: "bg-red-500" },
+};
 
 function locationText(location: LocationState): { text: string; ok: boolean } {
   switch (location.kind) {
@@ -108,11 +105,9 @@ function locationText(location: LocationState): { text: string; ok: boolean } {
 
 export default function PaolaApp() {
   const [section, setSection] = useState<Section>("home");
-  const [territories, setTerritories] = useState<Territory[]>(INITIAL_TERRITORIES);
-  const [runners, setRunners] = useState<Record<RunnerId, RunnerFriend>>(RUNNER_PROFILES);
-  const [activities, setActivities] = useState<RunActivity[]>(INITIAL_ACTIVITIES);
   const [merchants, setMerchants] = useState<MerchantPromo[]>(INITIAL_MERCHANTS);
-  const [turfEvents, setTurfEvents] = useState<TurfEvent[]>(TURF_EVENTS);
+  const [liked, setLiked] = useState<Set<string>>(() => new Set());
+  const [now, setNow] = useState(0);
   const [showWellbeingModal, setShowWellbeingModal] = useState(false);
   const [filter, setFilter] = useState<"everyone" | "mine">("everyone");
   const [mapCenter, setMapCenter] = useState<LatLng>(APU_CENTER);
@@ -125,12 +120,29 @@ export default function PaolaApp() {
   const [summary, setSummary] = useState<RunSummary | null>(null);
 
   const location = useGeolocation();
+  const live = useLiveWorld();
   const runRef = useRef<ActiveRun | null>(null);
-  const territoriesRef = useRef(territories);
+  const joined = live.world.meId !== null;
 
+  // A clock for "5m ago" labels.
   useEffect(() => {
-    territoriesRef.current = territories;
-  }, [territories]);
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, 30_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, []);
+
+  const { territories, runners, events, activities } = useMemo(
+    () => buildView(live.world, now, liked),
+    [live.world, now, liked]
+  );
+  const ownerColors = useMemo(
+    () => Object.fromEntries(Object.values(runners).map((r) => [r.id, r.color])),
+    [runners]
+  );
 
   function flash(setter: (fn: (curr: string | null) => string | null) => void, msg: string, ms: number) {
     setter(() => msg);
@@ -143,61 +155,48 @@ export default function PaolaApp() {
 
   // ---- Territory capture -------------------------------------------------
 
-  function addTurfEvent(event: Omit<TurfEvent, "id" | "timeAgo" | "actorId">) {
-    setTurfEvents((evs) => [
-      { id: `te-${Date.now()}`, actorId: "you", timeAgo: "Just now", ...event },
-      ...evs.slice(0, 7),
-    ]);
-  }
-
-  /** A closed loop takes every rival territory whose centre lies inside it, or claims new ground. */
-  function captureLoop(loop: LatLng[]) {
+  /** Sends a closed loop to the server, which decides what it captures for everyone. */
+  function captureLoop(loop: LatLng[], times: number[]) {
     const r = runRef.current;
     if (!r) return;
-    const current = territoriesRef.current;
-    const inside = current.filter((t) => isInside(centroid(t.path), loop));
-    const stolen = inside.filter((t) => t.ownerId !== "you");
-    const area = areaKm2(loop);
-    const points = Math.round(area * 1000);
-
-    if (stolen.length > 0) {
-      const ids = new Set(stolen.map((t) => t.id));
-      const next = current.map((t) => (ids.has(t.id) ? { ...t, ownerId: "you" as const } : t));
-      territoriesRef.current = next;
-      setTerritories(next);
-      const first = stolen[0];
-      const from = RUNNER_PROFILES[first.ownerId].name.split(" ")[0];
-      r.captured = [...r.captured, { name: first.name, areaKm2: area }];
-      setHighlightId(first.id);
-      showBanner(`Captured ${first.name} from ${from}! +${area.toFixed(2)} km²`);
-      addTurfEvent({ targetId: first.ownerId, zoneName: first.name, action: "stole", pointsDelta: points });
-    } else if (inside.length > 0) {
-      setHighlightId(inside[0].id);
-      showBanner(`Defended ${inside[0].name}`);
-      addTurfEvent({ zoneName: inside[0].name, action: "defended", pointsDelta: 0 });
-    } else {
-      const id = `you-${Date.now()}`;
-      const name = `New Territory ${current.filter((t) => t.id.startsWith("you-")).length + 1}`;
-      const next = [...current, { id, name, ownerId: "you" as const, path: loop }];
-      territoriesRef.current = next;
-      setTerritories(next);
-      r.captured = [...r.captured, { name, areaKm2: area }];
-      setHighlightId(id);
-      showBanner(`New territory captured! +${area.toFixed(2)} km²`);
-      addTurfEvent({ zoneName: name, action: "captured", pointsDelta: points });
+    const demo = r.source === "demo";
+    if (demo && !DEMO_CAPTURES) {
+      showBanner(`Demo loop closed · ${areaKm2(loop).toFixed(2)} km². Real captures need GPS.`);
+      return;
     }
+    live
+      .submitCapture(
+        loop.map((p, i) => ({ ...p, t: times[i] })),
+        demo
+      )
+      .then((res) => {
+        if (res.kind !== "defended") {
+          r.captured = [...r.captured, { name: res.territoryName, areaKm2: res.areaKm2 }];
+          if (runRef.current === r) publishRun();
+        }
+        setHighlightId(res.territoryId);
+        showBanner(
+          res.kind === "stole"
+            ? `Captured ${res.territoryName}${res.fromName ? ` from ${res.fromName}` : ""}! +${res.areaKm2.toFixed(2)} km²`
+            : res.kind === "defended"
+            ? `Defended ${res.territoryName}`
+            : `New territory captured! +${res.areaKm2.toFixed(2)} km²`
+        );
+      })
+      .catch((err: Error) => showBanner(`Loop not counted: ${err.message}`));
   }
 
-  function addPoint(point: LatLng) {
+  function addPoint(point: LatLng, time: number) {
     const r = runRef.current;
     if (!r || r.paused) return;
     const last = r.trail[r.trail.length - 1];
     if (last) r.distanceKm += distanceKm(last, point);
     r.trail = [...r.trail, point];
+    r.times = [...r.times, time];
     const loop = findClosedLoop(r.trail, r.loopStart);
     if (loop) {
       r.loopStart = r.trail.length - 1;
-      captureLoop(loop);
+      captureLoop(loop, r.times.slice(r.times.length - loop.length));
     }
   }
 
@@ -210,7 +209,7 @@ export default function PaolaApp() {
       const dt = (TICK_MS / 1000) * DEMO_FAST_FORWARD;
       r.seconds += dt;
       r.demoMeters += DEMO_SPEED_MPS * dt;
-      addPoint(pointAlongLoop(DEMO_RUN_LOOP, r.demoMeters));
+      addPoint(pointAlongLoop(DEMO_RUN_LOOP, r.demoMeters), r.startedAt + r.seconds * 1000);
     } else {
       r.seconds += TICK_MS / 1000;
     }
@@ -231,7 +230,7 @@ export default function PaolaApp() {
     if (loc.accuracyM > MAX_GPS_ACCURACY_M) return;
     const last = r.trail[r.trail.length - 1];
     if (last && distanceKm(last, loc.position) * 1000 < MIN_GPS_STEP_M) return;
-    addPoint(loc.position);
+    addPoint(loc.position, Date.now());
   });
 
   useEffect(() => {
@@ -239,16 +238,24 @@ export default function PaolaApp() {
   }, [location]);
 
   function startRun() {
+    if (!joined) {
+      setSection("home");
+      showToast("Pick a runner name first");
+      return;
+    }
     const near =
       location.kind === "found" &&
       distanceKm(location.position, APU_CENTER) <= APU_RADIUS_KM;
     const start = location.kind === "found" && near ? location.position : DEMO_RUN_LOOP[0];
+    const startedAt = Date.now();
     runRef.current = {
       source: near ? "gps" : "demo",
       paused: false,
+      startedAt,
       seconds: 0,
       distanceKm: 0,
       trail: [start],
+      times: [startedAt],
       loopStart: 0,
       demoMeters: 0,
       captured: [],
@@ -256,10 +263,12 @@ export default function PaolaApp() {
     publishRun();
     setHighlightId(null);
     setSection("home");
-    setFocus({ position: start, nonce: Date.now() });
+    setFocus({ position: start, nonce: startedAt });
     showBanner(
       near
         ? "GPS locked · run a loop to capture the area inside"
+        : DEMO_CAPTURES
+        ? "Demo lap around APU (test mode: captures are saved)"
         : location.kind === "found"
         ? "You're outside the play area · showing a demo lap of APU"
         : "Demo lap around APU · real GPS runs need https on your phone"
@@ -280,34 +289,21 @@ export default function PaolaApp() {
 
     const paceStr = formatPace(r.seconds, r.distanceKm);
     const names = r.captured.map((c) => c.name);
-    const avgHr = r.source === "demo" ? 152 : 0; // browsers can't read heart rate
-    const activity: RunActivity = {
-      id: `act-${Date.now()}`,
-      runnerId: "you",
-      title: names.length > 0 ? `Territory Run · ${names[0]}` : "Run around APU",
-      timeAgo: "Just now",
-      distanceKm: Number(r.distanceKm.toFixed(2)),
-      durationMin: Number((r.seconds / 60).toFixed(1)),
-      paceStr,
-      elevationM: Math.round(r.distanceKm * 6),
-      avgHr,
-      splits: [82, 88, 93, 95, 90],
-      zonesCaptured: names,
-      routePath: "M18,52 C34,16 68,14 84,38 C90,54 58,64 26,56 Z",
-      kudos: 0,
-      likedByMe: false,
-      wellbeingTag: "Territory Run",
-    };
-    setActivities((prev) => [activity, ...prev]);
-    setRunners((prev) => ({
-      ...prev,
-      you: { ...prev.you, weeklyKm: Number((prev.you.weeklyKm + r.distanceKm).toFixed(1)) },
-    }));
+    if ((r.source === "gps" || DEMO_CAPTURES) && r.distanceKm >= 0.01) {
+      live
+        .submitRun({
+          distanceKm: r.distanceKm,
+          seconds: Math.max(1, Math.round(r.seconds)),
+          captured: names,
+          route: thinRoute(r.trail),
+        })
+        .catch((err: Error) => showToast(`Run not saved: ${err.message}`));
+    }
     setSummary({
       distanceKm: r.distanceKm,
       durationSec: Math.round(r.seconds),
       paceStr,
-      avgHr,
+      avgHr: 0, // browsers can't read heart rate
       capturedZones: r.captured.map((c) => `${c.name} · ${c.areaKm2.toFixed(2)} km²`),
     });
   }
@@ -323,13 +319,11 @@ export default function PaolaApp() {
   }
 
   function handleToggleKudos(activityId: string) {
-    setActivities((prev) =>
-      prev.map((a) =>
-        a.id === activityId
-          ? { ...a, likedByMe: !a.likedByMe, kudos: a.likedByMe ? a.kudos - 1 : a.kudos + 1 }
-          : a
-      )
-    );
+    setLiked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(activityId)) next.add(activityId);
+      return next;
+    });
   }
 
   function handleClaimPromo(merchantId: string) {
@@ -345,17 +339,20 @@ export default function PaolaApp() {
   // ---- Derived values ----------------------------------------------------
 
   const visibleTerritories = useMemo(
-    () => (filter === "mine" ? territories.filter((t) => t.ownerId === "you") : territories),
+    () => (filter === "mine" ? territories.filter((t) => t.ownerId === YOU) : territories),
     [filter, territories]
   );
   const centerTerritory = useMemo(
     () => territories.find((t) => isInside(mapCenter, t.path)) ?? null,
     [territories, mapCenter]
   );
-  const yourTerritories = territories.filter((t) => t.ownerId === "you");
+  const centerOwner = centerTerritory ? runners[centerTerritory.ownerId] : undefined;
+  const you = runners[YOU];
+  const yourTerritories = territories.filter((t) => t.ownerId === YOU);
   const yourAreaKm2 = yourTerritories.reduce((sum, t) => sum + areaKm2(t.path), 0);
   const expanded = !isRunning && section !== "home";
   const status = locationText(location);
+  const liveBadge = LIVE_BADGE[live.world.status];
   const livePace = run ? formatPace(run.seconds, run.distanceKm) : "--:--";
   const sheetTitle = isRunning
     ? "Running"
@@ -375,6 +372,7 @@ export default function PaolaApp() {
       <PlayMap
         className="absolute inset-0"
         territories={visibleTerritories}
+        ownerColors={ownerColors}
         highlightId={highlightId}
         location={location}
         runner={run?.source === "demo" ? run.trail[run.trail.length - 1] : null}
@@ -383,7 +381,7 @@ export default function PaolaApp() {
         view3d={view3d}
         onCenterChange={setMapCenter}
         on3dZoneChange={(inside) => {
-          if (!inside && view3d) showToast("3D buildings show within 2 km of APU");
+          if (!inside && view3d) showToast(`3D buildings show within ${APU_3D_RADIUS_KM} km of APU`);
         }}
       />
 
@@ -456,10 +454,16 @@ export default function PaolaApp() {
 
         <header className="shrink-0 flex items-center justify-between px-4 pt-2 pb-2">
           {section === "home" && !isRunning ? (
-            <h1 className="text-2xl font-extrabold tracking-tight">
-              <span className="text-slate-900">Pao</span>
-              <span className="text-[#FC4C02]">La</span>
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-extrabold tracking-tight">
+                <span className="text-slate-900">Pao</span>
+                <span className="text-[#FC4C02]">La</span>
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                <span className={`w-1.5 h-1.5 rounded-full ${liveBadge.dot}`} />
+                {liveBadge.label}
+              </span>
+            </div>
           ) : (
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">{sheetTitle}</h1>
           )}
@@ -472,7 +476,7 @@ export default function PaolaApp() {
             </span>
             <span className="w-11 h-11 rounded-full p-[3px] bg-gradient-to-br from-[#FC4C02] to-amber-400">
               <span className="w-full h-full rounded-full bg-[#FC4C02] border-2 border-white flex items-center justify-center text-xs font-extrabold text-white">
-                {runners.you.initials}
+                {you?.initials ?? "?"}
               </span>
             </span>
           </div>
@@ -489,6 +493,15 @@ export default function PaolaApp() {
             capturedNames={run.captured.map((c) => c.name)}
             onPauseResume={togglePause}
             onFinish={finishRun}
+          />
+        ) : section === "home" && !joined ? (
+          <JoinCard
+            disabled={live.world.status !== "live"}
+            runnerCount={live.world.runners.length}
+            onJoin={async (name) => {
+              await live.join(name);
+              showToast(`Welcome, ${name}! Tap play and run a loop.`);
+            }}
           />
         ) : section === "home" ? (
           <div className="px-4 pb-2 space-y-3">
@@ -518,9 +531,9 @@ export default function PaolaApp() {
               {centerTerritory ? (
                 <span
                   className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-xs font-extrabold text-white"
-                  style={{ backgroundColor: runners[centerTerritory.ownerId].color }}
+                  style={{ backgroundColor: centerOwner?.color ?? "#94A3B8" }}
                 >
-                  {runners[centerTerritory.ownerId].initials}
+                  {centerOwner?.initials ?? "?"}
                 </span>
               ) : (
                 <span className="w-11 h-11 shrink-0 rounded-full border-2 border-dashed border-slate-300" />
@@ -530,7 +543,11 @@ export default function PaolaApp() {
                   {centerTerritory ? "Owner of this area" : "This area"}
                 </div>
                 <div className="text-sm font-bold text-slate-900 truncate">
-                  {centerTerritory ? runners[centerTerritory.ownerId].name : "Unclaimed"}
+                  {centerTerritory
+                    ? centerTerritory.ownerId === YOU
+                      ? "You"
+                      : centerOwner?.name ?? "Another runner"
+                    : "Unclaimed"}
                 </div>
                 <div className="text-[11px] text-slate-500 truncate">
                   {centerTerritory ? centerTerritory.name : "Run a loop around it to claim it"}
@@ -564,7 +581,7 @@ export default function PaolaApp() {
               />
             )}
             {section === "leaderboard" && (
-              <LeaderboardTab runners={runners} territories={territories} events={turfEvents} />
+              <LeaderboardTab runners={runners} territories={territories} events={events} />
             )}
             {section === "shops" && (
               <MerchantsTab
