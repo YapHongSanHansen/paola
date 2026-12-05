@@ -1,439 +1,398 @@
 "use client";
 
-import React, { useState } from "react";
-import {
-  CheckCircle2,
-  Lock,
-  MapPin,
-  Plus,
-  QrCode,
-  ShoppingBag,
-  Sparkles,
-  Star,
-  Store,
-  X,
-} from "lucide-react";
-import {
-  MerchantCategory,
-  MerchantPromo,
-  TerritoryZone,
-} from "@/types/paola";
+import { useState, type FormEvent } from "react";
+import { Check, Lock, MapPin, QrCode, ShoppingBag, Sparkles, Star, Store, Swords } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { BattleSheet, BattleStrip } from "@/components/paola/DealBattle";
+import { PhoneSheet } from "@/components/paola/PhoneSheet";
+import type { Territory } from "@/data/territories";
+import { cn } from "@/lib/utils";
+import type { DealBattle, MerchantCategory, MerchantPromo, OwnerId, RunnerFriend } from "@/types/paola";
 
-interface MerchantsTabProps {
+type Category = Exclude<MerchantCategory, "All">;
+
+interface PerksTabProps {
   merchants: MerchantPromo[];
-  zones: TerritoryZone[];
+  battles: DealBattle[];
+  territories: Territory[];
+  runners: Record<Exclude<OwnerId, "neutral">, RunnerFriend>;
   onClaimPromo: (merchantId: string) => void;
-  onAddMerchantPromo: (promo: MerchantPromo) => void;
-  onJumpToZone: (zoneId: string) => void;
+  onAddMerchantPromo: (promo: MerchantPromo, battle?: DealBattle) => void;
+  onJumpToTerritory: (territoryId: string) => void;
 }
 
-const CATEGORIES: MerchantCategory[] = [
-  "All",
-  "Healthy Fuel",
-  "Recovery & Physio",
-  "Running Gear",
-  "Wellbeing",
-];
+type Filter = MerchantCategory | "Battles";
 
-export default function MerchantsTab({
+const CATEGORIES: MerchantCategory[] = ["All", "Healthy Fuel", "Recovery & Physio", "Running Gear", "Wellbeing"];
+const FILTERS: Filter[] = ["All", "Battles", ...CATEGORIES.slice(1)];
+
+const fieldClass =
+  "h-11 w-full rounded-xl border border-input bg-background px-3 text-body outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25";
+
+export default function PerksTab({
   merchants,
-  zones,
+  battles,
+  territories,
+  runners,
   onClaimPromo,
   onAddMerchantPromo,
-  onJumpToZone,
-}: MerchantsTabProps) {
-  const [selectedCategory, setSelectedCategory] =
-    useState<MerchantCategory>("All");
-  const [activeVoucher, setActiveVoucher] = useState<MerchantPromo | null>(null);
-  const [showBuilder, setShowBuilder] = useState(false);
+  onJumpToTerritory,
+}: PerksTabProps) {
+  const [category, setCategory] = useState<Filter>("All");
+  const [battleId, setBattleId] = useState<string | null>(null);
+  const [voucher, setVoucher] = useState<MerchantPromo | null>(null);
+  const [showStudio, setShowStudio] = useState(false);
 
-  // Merchant Promo Builder state
+  // A perk is unlocked while you hold its territory, so it updates live as you capture.
+  const holder = (m: MerchantPromo) => territories.find((t) => t.id === m.zoneId)?.ownerId;
+  const isUnlocked = (m: MerchantPromo) => holder(m) === "you";
+
+  const battleFor = (m: MerchantPromo) => battles.find((b) => b.merchantId === m.id);
+  const shown =
+    category === "All"
+      ? merchants
+      : category === "Battles"
+      ? merchants.filter((m) => battleFor(m))
+      : merchants.filter((m) => m.category === category);
+  const sorted = [...shown].sort((a, b) => Number(isUnlocked(b)) - Number(isUnlocked(a)));
+  const unlockedCount = merchants.filter(isUnlocked).length;
+  const joined = battles.filter((b) => (b.laps.you ?? 0) > 0).length;
+  const openBattle = battles.find((b) => b.id === battleId);
+  const openBattleMerchant = openBattle && merchants.find((m) => m.id === openBattle.merchantId);
+
+  return (
+    <ScrollArea className="min-h-0 flex-1">
+      <div className="space-y-4 px-4 pb-6">
+        <p className="text-callout text-muted-foreground">
+          Cafés, physios and gear shops near APU each sponsor a loop. Hold the loop and the deal is yours.
+        </p>
+
+        <div className="flex items-center gap-3 rounded-2xl bg-brand-50 p-3.5">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
+            <Sparkles className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-body font-semibold">
+              {unlockedCount} of {merchants.length} perks unlocked
+            </div>
+            <div className="text-footnote text-muted-foreground">
+              {joined > 0 ? `You're in ${joined} of ${battles.length} deal battles` : "Capture more loops to unlock the rest"}
+            </div>
+          </div>
+        </div>
+
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="radiogroup" aria-label="Filter perks">
+          {FILTERS.map((cat) => {
+            const active = category === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setCategory(cat)}
+                className={cn(
+                  "h-9 shrink-0 cursor-pointer rounded-full border px-3.5 text-footnote font-medium transition",
+                  active
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border bg-background text-foreground hover:bg-muted"
+                )}
+              >
+                {cat === "Battles" && <Swords className="mr-1 inline size-3.5 align-[-2px]" />}
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+
+        {sorted.length === 0 && (
+          <p className="py-8 text-center text-callout text-muted-foreground">
+            No {category.toLowerCase()} perks near APU yet. Check back soon.
+          </p>
+        )}
+
+        {sorted.map((m) => {
+          const unlocked = isUnlocked(m);
+          const owner = holder(m);
+          const ownerName = owner && owner !== "you" ? runners[owner].name.split(" ")[0] : null;
+          return (
+            <Card key={m.id} className="gap-3 shadow-xs">
+              <CardContent className="space-y-3">
+                <div className="flex items-start gap-3">
+                  <span
+                    className="flex size-11 shrink-0 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: `${m.accentColor}1f`, color: m.accentColor }}
+                  >
+                    <ShoppingBag className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-body font-semibold">{m.shopName}</h3>
+                    <div className="flex items-center gap-1 text-footnote text-muted-foreground">
+                      <Star className="size-3.5 fill-amber-400 text-amber-400" aria-hidden />
+                      <span className="sr-only">Rated</span>
+                      {m.rating.toFixed(1)} · {m.distanceLabel}
+                    </div>
+                  </div>
+                  <Badge className="h-6 bg-brand-50 px-2 text-caption font-semibold text-brand-700">{m.discountBadge}</Badge>
+                </div>
+
+                <div>
+                  <div className="text-callout font-medium">{m.productTitle}</div>
+                  <div className="mt-0.5 flex items-baseline gap-2">
+                    <span className="text-title3 font-bold tabular-nums text-success">{m.promoPrice}</span>
+                    <span className="text-footnote tabular-nums text-muted-foreground line-through">{m.originalPrice}</span>
+                  </div>
+                  <p className="mt-1 text-footnote text-muted-foreground">{m.description}</p>
+                </div>
+              </CardContent>
+
+              {battleFor(m) && (
+                <BattleStrip battle={battleFor(m)!} runners={runners} onOpen={() => setBattleId(battleFor(m)!.id)} />
+              )}
+
+              <CardFooter className="justify-between gap-2 py-3">
+                <button
+                  type="button"
+                  onClick={() => onJumpToTerritory(m.zoneId)}
+                  className="flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 text-left text-footnote"
+                >
+                  {unlocked ? (
+                    <Check className="size-4 shrink-0 text-success" />
+                  ) : (
+                    <Lock className="size-4 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">
+                      {unlocked ? `You hold ${m.zoneName}` : m.zoneName}
+                    </span>
+                    {!unlocked && (
+                      <span className="block truncate text-muted-foreground">
+                        {ownerName ? `Held by ${ownerName} · take it to unlock` : "Unclaimed · run it to unlock"}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                {unlocked ? (
+                  <Button
+                    size="lg"
+                    variant={m.claimed ? "outline" : "default"}
+                    className="h-10 shrink-0 rounded-full px-4"
+                    onClick={() => {
+                      if (!m.claimed) onClaimPromo(m.id);
+                      setVoucher(m);
+                    }}
+                  >
+                    <QrCode /> {m.claimed ? "Show pass" : "Claim deal"}
+                  </Button>
+                ) : (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="h-10 shrink-0 rounded-full px-4"
+                    onClick={() => onJumpToTerritory(m.zoneId)}
+                  >
+                    <MapPin /> Show on map
+                  </Button>
+                )}
+              </CardFooter>
+            </Card>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => setShowStudio(true)}
+          className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-3 text-footnote font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+        >
+          <Store className="size-4" /> Own a shop near APU? Sponsor a loop
+        </button>
+      </div>
+
+      {voucher && (
+        <PhoneSheet title={voucher.shopName} eyebrow="Runner pass" onClose={() => setVoucher(null)}>
+          <div className="flex flex-col items-center gap-3 rounded-2xl bg-surface py-6">
+            <QrCode className="size-36" strokeWidth={1.25} aria-label="QR code" />
+            <div className="font-mono text-title3 font-bold tracking-[0.2em]">{voucher.promoCode}</div>
+            <div className="text-callout">
+              {voucher.productTitle} · <b className="text-success">{voucher.promoPrice}</b>
+            </div>
+          </div>
+          <p className="mt-4 text-center text-footnote text-muted-foreground">
+            Show this at the counter. It works while you hold {voucher.zoneName}.
+          </p>
+        </PhoneSheet>
+      )}
+
+      {openBattle && openBattleMerchant && (
+        <BattleSheet
+          battle={openBattle}
+          merchant={openBattleMerchant}
+          loopName={territories.find((t) => t.id === openBattle.territoryId)?.name ?? openBattleMerchant.zoneName}
+          runners={runners}
+          onClose={() => setBattleId(null)}
+          onRunLoop={() => {
+            setBattleId(null);
+            onJumpToTerritory(openBattle.territoryId);
+          }}
+        />
+      )}
+
+      {showStudio && (
+        <MerchantStudio
+          territories={territories}
+          onClose={() => setShowStudio(false)}
+          onPublish={(promo, battle) => {
+            onAddMerchantPromo(promo, battle);
+            setShowStudio(false);
+          }}
+        />
+      )}
+    </ScrollArea>
+  );
+}
+
+function MerchantStudio({
+  territories,
+  onClose,
+  onPublish,
+}: {
+  territories: Territory[];
+  onClose: () => void;
+  onPublish: (promo: MerchantPromo, battle?: DealBattle) => void;
+}) {
+  const [withBattle, setWithBattle] = useState(true);
+  const [topPrize, setTopPrize] = useState("");
   const [shopName, setShopName] = useState("");
   const [productTitle, setProductTitle] = useState("");
-  const [category, setCategory] =
-    useState<Exclude<MerchantCategory, "All">>("Healthy Fuel");
+  const [category, setCategory] = useState<Category>("Healthy Fuel");
   const [originalPrice, setOriginalPrice] = useState("RM 24.00");
   const [promoPrice, setPromoPrice] = useState("RM 15.00");
-  const [zoneId, setZoneId] = useState(zones[0]?.id ?? "z1");
+  const [territoryId, setTerritoryId] = useState(territories[0]?.id ?? "");
 
-  const filtered =
-    selectedCategory === "All"
-      ? merchants
-      : merchants.filter((m) => m.category === selectedCategory);
-
-  function handlePublishPromo(e: React.FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    if (!shopName.trim() || !productTitle.trim()) return;
-    const chosenZone = zones.find((z) => z.id === zoneId) ?? zones[0];
-    const newPromo: MerchantPromo = {
-      id: `m-${Date.now()}`,
+    const t = territories.find((x) => x.id === territoryId) ?? territories[0];
+    if (!shopName.trim() || !productTitle.trim() || !t) return;
+    const id = `m-${Date.now()}`;
+    const battle: DealBattle | undefined = withBattle
+      ? {
+          id: `b-${Date.now()}`,
+          merchantId: id,
+          territoryId: t.id,
+          topPrize: topPrize.trim() || `Free ${productTitle.trim().toLowerCase()}`,
+          podiumReward: "50% off",
+          everyoneReward: "20% off",
+          endsLabel: "Sun 11:59 PM",
+          laps: {},
+          yourLapsToday: 0,
+        }
+      : undefined;
+    onPublish({
+      id,
       shopName: shopName.trim(),
       category,
-      accentColor: "#FC4C02",
-      distanceLabel: `150m · ${chosenZone.district}`,
-      zoneId: chosenZone.id,
-      zoneName: chosenZone.name,
-      headline: "Live Merchant Promotion",
+      accentColor: "#D63F00",
+      distanceLabel: `150m · ${t.name.replace(/ (Loop|Circuit|Block)$/, "")}`,
+      zoneId: t.id,
+      zoneName: t.name,
+      headline: "New sponsor",
       productTitle: productTitle.trim(),
       originalPrice,
       promoPrice,
-      discountBadge: "RUNNER DEAL",
-      description:
-        "Freshly promoted local partner offer visible on the turf map and runner feed.",
-      unlockRequirement: `Hold or run through ${chosenZone.name}`,
-      unlocked: chosenZone.ownerId === "you",
+      discountBadge: "New",
+      description: "A new runner deal from a shop near APU.",
+      unlockRequirement: `Hold ${t.name}`,
+      unlocked: false,
       claimed: false,
       promoCode: `PAO-${Math.floor(1000 + Math.random() * 9000)}`,
-      rating: 5.0,
-      coordinates: [chosenZone.center[0] + 18, chosenZone.center[1] - 16],
+      rating: 5,
+      coordinates: [0, 0],
       isNewMerchantPost: true,
-    };
-    onAddMerchantPromo(newPromo);
-    setShopName("");
-    setProductTitle("");
-    setShowBuilder(false);
+    }, battle);
   }
 
   return (
-    <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-24 space-y-4">
-      {/* Merchant Portal Hero */}
-      <section className="rounded-3xl bg-gradient-to-br from-orange-50 via-white to-slate-50 border border-amber-500/30 p-4 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-600">
-              <Store className="w-3.5 h-3.5" /> Local Shops & Partner Perks
-            </span>
-            <h2 className="text-base font-extrabold text-slate-900 mt-0.5">
-              Capture Zones, Unlock Shop Deals
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Local cafés, physios & gear shops sponsor territories along your
-              run routes.
-            </p>
-          </div>
+    <PhoneSheet
+      title="Sponsor a loop"
+      eyebrow="Merchant Studio · preview"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form="merchant-studio" size="lg" className="h-12 w-full rounded-full text-callout">
+          Publish deal
+        </Button>
+      }
+    >
+      <form id="merchant-studio" onSubmit={submit} className="space-y-4 pb-2">
+        <label className="block space-y-1.5">
+          <span className="text-footnote font-medium">Shop name</span>
+          <input required value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="Kopi & Pace" className={fieldClass} />
+        </label>
+        <label className="block space-y-1.5">
+          <span className="text-footnote font-medium">Deal</span>
+          <input
+            required
+            value={productTitle}
+            onChange={(e) => setProductTitle(e.target.value)}
+            placeholder="Cold brew + banana oat bar"
+            className={fieldClass}
+          />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block space-y-1.5">
+            <span className="text-footnote font-medium">Category</span>
+            <select value={category} onChange={(e) => setCategory(e.target.value as Category)} className={fieldClass}>
+              {CATEGORIES.slice(1).map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-footnote font-medium">Sponsored loop</span>
+            <select value={territoryId} onChange={(e) => setTerritoryId(e.target.value)} className={fieldClass}>
+              {territories.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <div className="text-[11px] text-slate-600">
-            <strong className="text-slate-900">
-              {merchants.filter((m) => m.unlocked).length}/{merchants.length}
-            </strong>{" "}
-            deals unlocked by your zones
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowBuilder(true)}
-            className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" /> Promote Shop
-          </button>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block space-y-1.5">
+            <span className="text-footnote font-medium">Usual price</span>
+            <input value={originalPrice} onChange={(e) => setOriginalPrice(e.target.value)} className={fieldClass} />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-footnote font-medium">Runner price</span>
+            <input value={promoPrice} onChange={(e) => setPromoPrice(e.target.value)} className={cn(fieldClass, "font-semibold text-success")} />
+          </label>
         </div>
-      </section>
-
-      {/* Category Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        {CATEGORIES.map((cat) => {
-          const active = selectedCategory === cat;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
-                active
-                  ? "bg-slate-900 text-white border-slate-900"
-                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
-              }`}
-            >
-              {cat}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Merchant Product Promo Cards */}
-      <div className="space-y-3">
-        {filtered.map((promo) => (
-          <article
-            key={promo.id}
-            className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 relative overflow-hidden"
-          >
-            {promo.isNewMerchantPost && (
-              <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FC4C02]/20 text-[#FC4C02] border border-[#FC4C02]/40">
-                <Sparkles className="w-2.5 h-2.5" /> Newly Promoted
-              </span>
-            )}
-
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border border-slate-200"
-                  style={{ backgroundColor: `${promo.accentColor}22` }}
-                >
-                  <ShoppingBag
-                    className="w-5 h-5"
-                    style={{ color: promo.accentColor }}
-                  />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-slate-900 truncate">
-                      {promo.shopName}
-                    </h3>
-                    <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-700 font-semibold shrink-0">
-                      <Star className="w-3 h-3 fill-amber-500" /> {promo.rating}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {promo.category} · {promo.distanceLabel}
-                  </div>
-                </div>
-              </div>
-
-              <span
-                className="shrink-0 text-[10px] font-extrabold px-2 py-1 rounded-xl text-white"
-                style={{ backgroundColor: promo.accentColor }}
-              >
-                {promo.discountBadge}
-              </span>
-            </div>
-
-            {/* Product Highlight Box */}
-            <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3 space-y-1.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="text-xs font-bold text-slate-900">
-                  {promo.productTitle}
-                </div>
-                <div className="shrink-0 flex items-baseline gap-1.5">
-                  <span className="text-[11px] line-through text-slate-400">
-                    {promo.originalPrice}
-                  </span>
-                  <span className="text-sm font-mono font-extrabold text-emerald-600">
-                    {promo.promoPrice}
-                  </span>
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                {promo.description}
-              </p>
-            </div>
-
-            {/* Unlock Condition + CTA */}
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <button
-                type="button"
-                onClick={() => onJumpToZone(promo.zoneId)}
-                className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-slate-900 cursor-pointer truncate"
-              >
-                <MapPin className="w-3.5 h-3.5 text-[#FC4C02] shrink-0" />
-                <span className="truncate">{promo.unlockRequirement}</span>
-              </button>
-
-              {promo.unlocked ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!promo.claimed) onClaimPromo(promo.id);
-                    setActiveVoucher(promo);
-                  }}
-                  className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
-                    promo.claimed
-                      ? "bg-emerald-500/20 text-emerald-700 border border-emerald-500/30"
-                      : "bg-[#FC4C02] hover:bg-[#ff5b17] text-white"
-                  }`}
-                >
-                  {promo.claimed ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Show Pass
-                    </>
-                  ) : (
-                    <>
-                      <QrCode className="w-3.5 h-3.5" /> Claim Deal
-                    </>
-                  )}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onJumpToZone(promo.zoneId)}
-                  className="shrink-0 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Lock className="w-3 h-3 text-amber-600" /> Run Zone
-                </button>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
-
-      {/* QR Voucher Modal */}
-      {activeVoucher && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-[390px] rounded-3xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
-                  Merchant Runner Pass
-                </span>
-                <h3 className="text-base font-extrabold text-slate-900 mt-0.5">
-                  {activeVoucher.shopName}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveVoucher(null)}
-                className="p-1.5 rounded-full bg-slate-100 text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="rounded-2xl bg-white p-4 text-slate-900 flex flex-col items-center gap-2">
-              <QrCode className="w-24 h-24 text-slate-900" />
-              <div className="font-mono text-sm font-extrabold tracking-widest">
-                {activeVoucher.promoCode}
-              </div>
-              <div className="text-[11px] text-slate-400 text-center">
-                {activeVoucher.productTitle} ·{" "}
-                <strong>{activeVoucher.promoPrice}</strong>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-slate-500 text-center">
-              Show this pass in-store at{" "}
-              <strong className="text-slate-700">
-                {activeVoucher.zoneName}
-              </strong>{" "}
-              within 24h of holding the territory.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Merchant Self-Serve Promo Builder Modal */}
-      {showBuilder && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-          <form
-            onSubmit={handlePublishPromo}
-            className="w-full max-w-[390px] rounded-3xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">
-                  Merchant Studio Preview
-                </span>
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Promote Your Shop & Product
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowBuilder(false)}
-                className="p-1.5 rounded-full bg-slate-100 text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  Shop / Clinic Name
-                </label>
-                <input
-                  required
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  placeholder="e.g. Kopi & Pace Wellness Bar"
-                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#FC4C02]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
-                  Product / Service Title
-                </label>
-                <input
-                  required
-                  value={productTitle}
-                  onChange={(e) => setProductTitle(e.target.value)}
-                  placeholder="e.g. Cold Brew + Banana Oat Recovery Bar"
-                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#FC4C02]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={category}
-                    onChange={(e) =>
-                      setCategory(
-                        e.target.value as Exclude<MerchantCategory, "All">
-                      )
-                    }
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-2 text-slate-900 focus:outline-none"
-                  >
-                    <option value="Healthy Fuel">Healthy Fuel</option>
-                    <option value="Recovery & Physio">Recovery & Physio</option>
-                    <option value="Running Gear">Running Gear</option>
-                    <option value="Wellbeing">Wellbeing</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    Sponsor Turf Zone
-                  </label>
-                  <select
-                    value={zoneId}
-                    onChange={(e) => setZoneId(e.target.value)}
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-2 text-slate-900 focus:outline-none"
-                  >
-                    {zones.map((z) => (
-                      <option key={z.id} value={z.id}>
-                        {z.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    Original Price
-                  </label>
-                  <input
-                    value={originalPrice}
-                    onChange={(e) => setOriginalPrice(e.target.value)}
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    Runner Promo Price
-                  </label>
-                  <input
-                    value={promoPrice}
-                    onChange={(e) => setPromoPrice(e.target.value)}
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-emerald-600 font-bold"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-2xl bg-[#FC4C02] hover:bg-[#ff5b17] text-white font-bold text-xs cursor-pointer transition"
-            >
-              Publish Promotion to Map & Feed
-            </button>
-          </form>
-        </div>
-      )}
-    </div>
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border border-border px-3.5">
+          <Swords className="size-5 shrink-0 text-primary" />
+          <span className="flex-1">
+            <span className="block text-callout font-medium">Run a weekly battle</span>
+            <span className="block text-footnote text-muted-foreground">Most laps of your loop wins a prize</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={withBattle}
+            onChange={(e) => setWithBattle(e.target.checked)}
+            className="size-5 accent-[var(--primary)]"
+          />
+        </label>
+        {withBattle && (
+          <label className="block space-y-1.5">
+            <span className="text-footnote font-medium">Prize for #1</span>
+            <input value={topPrize} onChange={(e) => setTopPrize(e.target.value)} placeholder="Free cold brew for a week" className={fieldClass} />
+          </label>
+        )}
+        <p className="text-footnote text-muted-foreground">
+          Runners unlock your deal while they hold your loop. Battle prizes go to the top runners on Sunday night.
+        </p>
+      </form>
+    </PhoneSheet>
   );
 }

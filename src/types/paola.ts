@@ -1,3 +1,5 @@
+import type { LatLng } from "@/data/apuPlayArea";
+
 export type OwnerId = "you" | "marcus" | "aisha" | "meilin" | "dev" | "neutral";
 
 export type TabKey = "feed" | "map" | "run" | "leaderboard" | "merchants";
@@ -50,6 +52,17 @@ export interface RunActivity {
   zonesCaptured: string[];
   stolenFromName?: string;
   routePath: string;
+  /** Real GPS route, drawn to scale. Falls back to `routePath` when missing. */
+  route?: LatLng[];
+  /** Seconds taken for each kilometre; the last entry may be a partial km. */
+  splitSecs?: number[];
+  /** Runners who gave kudos, newest first (excluding you). */
+  kudosBy?: Exclude<OwnerId, "neutral">[];
+  comments?: number;
+  /** Territory area won on this run, in km². */
+  capturedKm2?: number;
+  /** Day label for the training log, e.g. "Today", "Tue". */
+  dayLabel?: string;
   kudos: number;
   likedByMe: boolean;
   wellbeingTag: string;
@@ -105,4 +118,27 @@ export interface TurfEvent {
   action: "captured" | "stole" | "defended" | "challenged";
   timeAgo: string;
   pointsDelta: number;
+}
+
+/**
+ * A weekly "Deal Battle": runners score laps of a sponsor's loop, and the
+ * shop rewards the leaders. Laps (not speed) so beginners can compete, with a
+ * daily cap so nobody is pushed into over-training.
+ */
+export interface DealBattle {
+  id: string;
+  merchantId: string;
+  /** Territory id of the loop that counts. */
+  territoryId: string;
+  /** Reward for #1, e.g. "Free smoothie". */
+  topPrize: string;
+  /** Reward for ranks 2–5. */
+  podiumReward: string;
+  /** Reward for anyone with at least one lap. */
+  everyoneReward: string;
+  endsLabel: string;
+  /** Laps each runner has scored this week. */
+  laps: Partial<Record<Exclude<OwnerId, "neutral">, number>>;
+  /** Your laps counted today, for the daily cap. */
+  yourLapsToday: number;
 }

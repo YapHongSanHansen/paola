@@ -57,15 +57,15 @@ export default function IPhone16ProMaxShell({
           {isRunning ? (
             <>
               <span className="w-2 h-2 rounded-full bg-[#FC4C02] animate-pulse" />
-              <span className="font-mono text-[11px] font-bold text-white">
+              <span className="font-mono text-caption font-bold text-white">
                 {livePace}
               </span>
-              <span className="text-[10px] text-slate-400">|</span>
-              <span className="font-mono text-[11px] text-[#00C2A8] font-semibold">
+              <span className="text-caption text-slate-400">|</span>
+              <span className="font-mono text-caption text-[#00C2A8] font-semibold">
                 {formatTimer(liveSeconds)}
               </span>
               {zonesCapturedThisRun > 0 && (
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FC4C02]/20 text-[#FC4C02]">
+                <span className="text-caption font-bold px-1.5 py-0.5 rounded-full bg-[#FC4C02]/20 text-[#FC4C02]">
                   +{zonesCapturedThisRun}
                 </span>
               )}
@@ -105,7 +105,7 @@ export default function IPhone16ProMaxShell({
             <Smartphone className="w-3.5 h-3.5 text-[#FC4C02]" />
             iPhone 16 Pro Max · 440 × 956
           </span>
-          <span className="text-[11px] text-slate-400">Frontend Prototype</span>
+          <span className="text-caption text-slate-400">Frontend Prototype</span>
         </div>
         <button
           type="button"
