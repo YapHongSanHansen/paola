@@ -1,4 +1,4 @@
-import { APU_CENTER, toMeters } from "@/data/apuPlayArea";
+import { APU_CENTER, LatLng, distanceKm, toMeters } from "@/data/apuPlayArea";
 import type { Landmark } from "@/data/landmarks";
 
 /*
@@ -23,18 +23,44 @@ export interface GoogleWebGLOverlayView {
 }
 export type WebGLOverlayViewClass = new () => GoogleWebGLOverlayView;
 
+/** A model is downloaded once the map is zoomed in at least this far… */
+const LOAD_MIN_ZOOM = 15;
+/** …with its centre within this distance of the model. */
+const LOAD_RADIUS_KM = 2.5;
+
+export interface LandmarkModels {
+  /** Call when the map stops moving: downloads models near the view. */
+  loadNear(center: LatLng, zoom: number): void;
+  /** Removes the models from the map. */
+  remove(): void;
+}
+
 /**
  * Adds the landmark models to the map. three.js is downloaded only when this
- * runs, so it doesn't slow down the first page load. Returns a function that
- * removes the models again.
+ * runs, and each model (several MB) only once the map is zoomed in near it,
+ * so phones don't fetch models they never look at.
  */
 export function addLandmarkModels(
   map: unknown,
   OverlayView: WebGLOverlayViewClass,
   landmarks: Landmark[]
-): () => void {
+): LandmarkModels {
   let removed = false;
   let overlay: GoogleWebGLOverlayView | null = null;
+  let loadModel: ((landmark: Landmark) => void) | null = null;
+  let lastView: { center: LatLng; zoom: number } | null = null;
+  const requested = new Set<string>();
+
+  const loadNear = (center: LatLng, zoom: number) => {
+    lastView = { center, zoom };
+    if (!loadModel || zoom < LOAD_MIN_ZOOM) return;
+    for (const landmark of landmarks) {
+      if (requested.has(landmark.id)) continue;
+      if (distanceKm(center, landmark.position) > LOAD_RADIUS_KM) continue;
+      requested.add(landmark.id);
+      loadModel(landmark);
+    }
+  };
 
   (async () => {
     const [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
@@ -60,7 +86,7 @@ export function addLandmarkModels(
 
     view.onAdd = () => {
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      for (const landmark of landmarks) {
+      loadModel = (landmark) =>
         loader.load(
           landmark.modelUrl,
           (gltf) => {
@@ -74,7 +100,15 @@ export function addLandmarkModels(
 
             const fit = new THREE.Group();
             fit.add(model);
-            fit.scale.setScalar(landmark.sizeM / Math.max(size.x, size.z));
+            // Long side → lengthM; short side and height → widthM / heightM if
+            // given (fits the real footprint), otherwise keep the proportions.
+            const xLong = size.x >= size.z;
+            const long = xLong ? size.x : size.z;
+            const short = xLong ? size.z : size.x;
+            const sLong = landmark.lengthM / long;
+            const sShort = landmark.widthM ? landmark.widthM / short : sLong;
+            const sUp = landmark.heightM ? landmark.heightM / size.y : sLong;
+            fit.scale.set(xLong ? sLong : sShort, sUp, xLong ? sShort : sLong);
             // With the stand-up turn below, a glTF model faces south when this
             // is 0, so turn it to face headingDeg.
             fit.rotation.y = THREE.MathUtils.degToRad(180 - landmark.headingDeg);
@@ -88,9 +122,12 @@ export function addLandmarkModels(
             view.requestRedraw();
           },
           undefined,
-          (err) => console.warn(`PaoLa: couldn't load the ${landmark.name} model`, err)
+          (err) => {
+            requested.delete(landmark.id); // try again next time the map stops
+            console.warn(`PaoLa: couldn't load the ${landmark.name} model`, err);
+          }
         );
-      }
+      if (lastView) loadNear(lastView.center, lastView.zoom);
     };
 
     view.onContextRestored = ({ gl }) => {
@@ -133,8 +170,12 @@ export function addLandmarkModels(
     view.setMap(map);
   })().catch((err) => console.warn("PaoLa: 3D landmarks couldn't start", err));
 
-  return () => {
-    removed = true;
-    overlay?.setMap(null);
+  return {
+    loadNear,
+    remove: () => {
+      removed = true;
+      loadModel = null;
+      overlay?.setMap(null);
+    },
   };
 }

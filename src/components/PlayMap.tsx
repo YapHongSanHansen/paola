@@ -13,7 +13,7 @@ import {
 import { LANDMARKS } from "@/data/landmarks";
 import { Territory } from "@/data/territories";
 import { LocationState } from "@/hooks/useGeolocation";
-import { WebGLOverlayViewClass, addLandmarkModels } from "@/components/landmarkModels";
+import { LandmarkModels, WebGLOverlayViewClass, addLandmarkModels } from "@/components/landmarkModels";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 // A vector Map ID turns on tilt and Google's 3D buildings. DEMO_MAP_ID is
@@ -152,7 +152,7 @@ export default function PlayMap({
     if (!API_KEY || !container) return;
     let cancelled = false;
     const overlays: GoogleOverlay[] = [];
-    let removeLandmarks: (() => void) | null = null;
+    let landmarks: LandmarkModels | null = null;
 
     loadMapsLibrary(API_KEY)
       .then((lib) => {
@@ -203,13 +203,18 @@ export default function PlayMap({
         );
 
         // Hi3D landmark models (public/models/).
-        removeLandmarks = addLandmarkModels(map, lib.WebGLOverlayView, LANDMARKS);
+        landmarks = addLandmarkModels(map, lib.WebGLOverlayView, LANDMARKS);
+        // Development only: lets screenshot scripts move the camera.
+        if (process.env.NODE_ENV === "development") {
+          (window as Window & { __paolaMap?: GoogleMap }).__paolaMap = map;
+        }
 
         map.addListener("idle", () => {
           const c = map.getCenter();
           if (!c) return;
           const center = { lat: c.lat(), lng: c.lng() };
           onCenterChangeRef.current?.(center);
+          landmarks?.loadNear(center, map.getZoom() ?? 14);
 
           // Only react when crossing the 3D zone's edge, so a tilt the
           // user sets by hand inside the zone is left alone.
@@ -230,7 +235,7 @@ export default function PlayMap({
     return () => {
       cancelled = true;
       overlays.forEach((o) => o.setMap(null));
-      removeLandmarks?.();
+      landmarks?.remove();
     };
   }, []);
 
