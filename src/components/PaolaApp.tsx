@@ -117,6 +117,7 @@ export default function PaolaApp() {
   const [filter, setFilter] = useState<"everyone" | "mine">("everyone");
   const [mapCenter, setMapCenter] = useState<LatLng>(APU_CENTER);
   const [focus, setFocus] = useState<{ position: LatLng; nonce: number } | null>(null);
+  const [view3d, setView3d] = useState(true);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [run, setRun] = useState<ActiveRun | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
@@ -379,7 +380,11 @@ export default function PaolaApp() {
         runner={run?.source === "demo" ? run.trail[run.trail.length - 1] : null}
         trail={run?.trail ?? []}
         focus={focus}
+        view3d={view3d}
         onCenterChange={setMapCenter}
+        on3dZoneChange={(inside) => {
+          if (!inside && view3d) showToast("3D buildings show within 2 km of APU");
+        }}
       />
 
       {/* Location status and map buttons */}
@@ -403,6 +408,19 @@ export default function PaolaApp() {
               className="w-11 h-11 rounded-full bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               <LocateFixed className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setView3d((v) => !v)}
+              aria-label={view3d ? "Switch to flat map" : "Switch to 3D buildings"}
+              aria-pressed={view3d}
+              className={`w-11 h-11 rounded-full shadow-md border flex items-center justify-center text-xs font-extrabold cursor-pointer ${
+                view3d
+                  ? "bg-slate-900 border-slate-900 text-white"
+                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              3D
             </button>
             <button
               type="button"

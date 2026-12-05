@@ -9,6 +9,9 @@ export const APU_CENTER: LatLng = { lat: 3.056069, lng: 101.700466 };
 /** Play area: everything within this distance of APU. */
 export const APU_RADIUS_KM = 5;
 
+/** The tilted 3D-buildings view is only used within this distance of APU. */
+export const APU_3D_RADIUS_KM = 2;
+
 const METERS_PER_DEG_LAT = 110_574;
 const METERS_PER_DEG_LNG = 111_320 * Math.cos((APU_CENTER.lat * Math.PI) / 180);
 const RADIUS_M = APU_RADIUS_KM * 1000;

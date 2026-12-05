@@ -86,7 +86,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 | Service | Used for | Environment variables |
 | --- | --- | --- |
-| [Google Maps](https://developers.google.com/maps/documentation/javascript) | The real map around APU | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` |
+| [Google Maps](https://developers.google.com/maps/documentation/javascript) | The real map around APU, with 3D buildings | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` |
 | [Clerk](https://clerk.com) | Sign-up and login with university email | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
 | [Neon](https://neon.com) | Postgres database. Its PostGIS extension works out which zones a route crosses. | `DATABASE_URL` |
 | Hi3D via [fal.ai](https://fal.ai/models/hitem3d/hi3d/v3.0/image-to-3d) *(optional)* | Making 3D models inside the app | `FAL_KEY` |
@@ -112,6 +112,9 @@ For Google Maps:
 2. Create an API key. Under **Application restrictions**, choose **Websites** and add `http://localhost:3000/*` plus your live site's URL. Under **API restrictions**, allow only the Maps JavaScript API.
 3. Optionally, set a daily quota under **Quotas** so the key can never run up a bill.
 4. Add the key to `.env.local` and restart `npm run dev`.
+5. For your own 3D map, go to **Map Management**, create a Map ID with map type **JavaScript** and **Vector**, and add it as `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`. Until you do, PaoLa uses Google's shared `DEMO_MAP_ID`, which is fine for testing. Google doesn't let a Map ID map be styled from code, so to hide shop pins, attach a map style to your Map ID in the console.
+
+The **3D** button tilts the map so buildings stand up, within 2 km of APU (`APU_3D_RADIUS_KM`). Farther out the map lies flat again. On a phone, drag with two fingers to tilt or rotate.
 
 A key can't be limited to a location. Instead, the map itself is locked to 5 km around APU (`APU_RADIUS_KM` in `src/data/apuPlayArea.ts`).
 
@@ -122,6 +125,7 @@ Your `.env.local` file will end up looking like this:
 ```dotenv
 # Required as the app grows
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=
+NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID=
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
 CLERK_SECRET_KEY=
 DATABASE_URL=

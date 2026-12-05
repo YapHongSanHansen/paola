@@ -3,16 +3,26 @@
 import React, { useEffect, useRef, useState } from "react";
 import { KeyRound } from "lucide-react";
 import {
+  APU_3D_RADIUS_KM,
   APU_BOUNDS,
   APU_CENTER,
   APU_RADIUS_PATH,
   LatLng,
+  distanceKm,
 } from "@/data/apuPlayArea";
 import { RUNNER_PROFILES } from "@/data/mockData";
 import { Territory } from "@/data/territories";
 import { LocationState } from "@/hooks/useGeolocation";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+// A vector Map ID turns on tilt and Google's 3D buildings. DEMO_MAP_ID is
+// Google's shared test ID; create your own in Google Cloud for production.
+const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
+
+/** Camera used for the tilted 3D view (3D buildings appear from about zoom 16.5). */
+const VIEW_3D = { minZoom: 17, tilt: 60, heading: 30 };
+
+const isIn3dZone = (p: LatLng) => distanceKm(p, APU_CENTER) <= APU_3D_RADIUS_KM;
 
 // Minimal typings for the parts of the Maps JavaScript API used here.
 interface GoogleOverlay {
@@ -30,6 +40,7 @@ interface GoogleCircle extends GoogleOverlay {
 }
 interface GoogleMap {
   panTo(center: LatLng): void;
+  moveCamera(camera: { center?: LatLng; zoom?: number; tilt?: number; heading?: number }): void;
   getZoom(): number | undefined;
   getCenter(): { lat(): number; lng(): number } | undefined;
   addListener(event: "zoom_changed" | "idle", handler: () => void): unknown;
@@ -92,7 +103,11 @@ interface PlayMapProps {
   trail: LatLng[];
   /** Change the nonce to pan the map to a position. */
   focus: { position: LatLng; nonce: number } | null;
+  /** Tilt the map to show 3D buildings while it's within 2 km of APU. */
+  view3d: boolean;
   onCenterChange?: (center: LatLng) => void;
+  /** Called when the map centre moves into or out of the 2 km 3D zone. */
+  on3dZoneChange?: (inside: boolean) => void;
 }
 
 interface Built {
@@ -108,16 +123,23 @@ export default function PlayMap({
   runner,
   trail,
   focus,
+  view3d,
   onCenterChange,
+  on3dZoneChange,
 }: PlayMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [built, setBuilt] = useState<Built | null>(null);
   const [loadError, setLoadError] = useState(false);
   const onCenterChangeRef = useRef(onCenterChange);
+  const on3dZoneChangeRef = useRef(on3dZoneChange);
+  const view3dRef = useRef(view3d);
+  const inZoneRef = useRef(true); // the map opens on APU
 
   useEffect(() => {
     onCenterChangeRef.current = onCenterChange;
-  }, [onCenterChange]);
+    on3dZoneChangeRef.current = on3dZoneChange;
+    view3dRef.current = view3d;
+  }, [onCenterChange, on3dZoneChange, view3d]);
 
   // Create the map once, with the play-area edge.
   useEffect(() => {
@@ -135,10 +157,13 @@ export default function PlayMap({
           minZoom: 13,
           // Panning stops at the box around the 5 km play-area circle.
           restriction: { latLngBounds: APU_BOUNDS, strictBounds: true },
+          mapId: MAP_ID,
+          renderingType: "VECTOR",
+          tiltInteractionEnabled: true,
+          headingInteractionEnabled: true,
           disableDefaultUI: true,
           clickableIcons: false,
           gestureHandling: "greedy",
-          styles: [{ featureType: "poi.business", stylers: [{ visibility: "off" }] }],
         });
 
         // Shade everything outside the play area and outline its edge.
@@ -173,7 +198,19 @@ export default function PlayMap({
 
         map.addListener("idle", () => {
           const c = map.getCenter();
-          if (c) onCenterChangeRef.current?.({ lat: c.lat(), lng: c.lng() });
+          if (!c) return;
+          const center = { lat: c.lat(), lng: c.lng() };
+          onCenterChangeRef.current?.(center);
+
+          // Only react when crossing the 3D zone's edge, so a tilt the
+          // user sets by hand inside the zone is left alone.
+          const inZone = isIn3dZone(center);
+          if (inZone === inZoneRef.current) return;
+          inZoneRef.current = inZone;
+          on3dZoneChangeRef.current?.(inZone);
+          if (view3dRef.current) {
+            map.moveCamera(inZone ? { tilt: VIEW_3D.tilt } : { tilt: 0, heading: 0 });
+          }
         });
         setBuilt({ map, lib });
       })
@@ -295,6 +332,24 @@ export default function PlayMap({
   useEffect(() => {
     if (built && focus) built.map.panTo(focus.position);
   }, [built, focus]);
+
+  useEffect(() => {
+    if (!built) return;
+    const { map } = built;
+    if (view3d) {
+      // Outside the 3D zone, fly back to APU.
+      const c = map.getCenter();
+      const center = c ? { lat: c.lat(), lng: c.lng() } : APU_CENTER;
+      map.moveCamera({
+        center: isIn3dZone(center) ? center : APU_CENTER,
+        zoom: Math.max(map.getZoom() ?? 14, VIEW_3D.minZoom),
+        tilt: VIEW_3D.tilt,
+        heading: VIEW_3D.heading,
+      });
+    } else {
+      map.moveCamera({ tilt: 0, heading: 0 });
+    }
+  }, [built, view3d]);
 
   if (!API_KEY) {
     return (
