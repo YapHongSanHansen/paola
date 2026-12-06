@@ -8,7 +8,7 @@ import {
   TurfEvent,
   WellbeingService,
 } from "@/types/paola";
-import { areaKm2 } from "@/data/apuPlayArea";
+import { APU_CENTER, areaKm2 } from "@/data/apuPlayArea";
 import { INITIAL_TERRITORIES } from "@/data/territories";
 import { paceToSec } from "@/lib/runStats";
 
@@ -383,6 +383,30 @@ export const INITIAL_ACTIVITIES: RunActivity[] = [
 ];
 
 export const INITIAL_MERCHANTS: MerchantPromo[] = [
+  {
+    // A run-to-unlock perk: run 1 km in one go and it's yours. Demo only, not
+    // an agreed promotion with Subway.
+    id: "subway-apu",
+    shopName: "Subway APU",
+    category: "Healthy Fuel",
+    accentColor: "#008C15",
+    distanceLabel: "Inside APU campus",
+    zoneId: "",
+    zoneName: "APU campus",
+    headline: "Run 1 km, save 10%",
+    productTitle: "10% off any sub or salad",
+    originalPrice: "",
+    promoPrice: "10% off",
+    discountBadge: "10% OFF",
+    description: "Refuel after your run at the Subway inside APU.",
+    unlockRequirement: "Run 1 km in one go",
+    unlocked: false,
+    claimed: false,
+    promoCode: "PAOLA-SUBWAY-10",
+    coordinates: [0, 0],
+    unlockKm: 1,
+    position: APU_CENTER,
+  },
   {
     id: "m1",
     shopName: "RunFuel Espresso & Electrolytes",

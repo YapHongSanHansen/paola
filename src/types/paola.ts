@@ -64,6 +64,10 @@ export interface RunActivity {
   capturedKm2?: number;
   /** Day label for the training log, e.g. "Today", "Tue". */
   dayLabel?: string;
+  /** Photos from the run (URLs under public/). */
+  photos?: string[];
+  /** When and where this runner usually runs, for newcomers, e.g. "Sat 6:30 pm · walkers welcome". */
+  meetup?: string;
   kudos: number;
   likedByMe: boolean;
   wellbeingTag: string;
@@ -94,9 +98,17 @@ export interface MerchantPromo {
   unlocked: boolean;
   claimed: boolean;
   promoCode: string;
-  rating: number;
+  /** Star rating; left out for real shops we have no rating for. */
+  rating?: number;
   coordinates: [number, number];
   isNewMerchantPost?: boolean;
+  /**
+   * Run this many km in one run to unlock the perk (instead of holding a
+   * loop). Such perks get a pin on the map: "!" while locked.
+   */
+  unlockKm?: number;
+  /** Where the shop is, for its map pin. */
+  position?: LatLng;
 }
 
 export interface WellbeingService {

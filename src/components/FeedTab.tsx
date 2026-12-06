@@ -15,10 +15,22 @@ interface FeedTabProps {
   onToggleKudos: (activityId: string) => void;
   onOpenActivity: (activityId: string) => void;
   onOpenRun: () => void;
+  /** Opens a chat with a runner. */
+  onChat?: (runnerId: string) => void;
+  /** Whether you can chat with this runner. */
+  canChat?: (runnerId: string) => boolean;
 }
 
 /** Your week at the top, then everyone's runs. Nothing else competes with them. */
-export default function FeedTab({ activities, runners, onToggleKudos, onOpenActivity, onOpenRun }: FeedTabProps) {
+export default function FeedTab({
+  activities,
+  runners,
+  onToggleKudos,
+  onOpenActivity,
+  onOpenRun,
+  onChat,
+  canChat,
+}: FeedTabProps) {
   const [scope, setScope] = useState<"following" | "you">("following");
   // Before you join there's no "you" yet, so your week starts at 0.
   const weeklyKm = runners.you?.weeklyKm ?? 0;
@@ -73,6 +85,7 @@ export default function FeedTab({ activities, runners, onToggleKudos, onOpenActi
               runners={runners}
               onOpen={() => onOpenActivity(act.id)}
               onToggleKudos={() => onToggleKudos(act.id)}
+              onChat={onChat && canChat?.(act.runnerId) ? () => onChat(act.runnerId) : undefined}
             />
           ))
         )}

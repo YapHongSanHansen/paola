@@ -1,4 +1,4 @@
-import { MapPin, MessageCircle, ThumbsUp } from "lucide-react";
+import { CalendarClock, MapPin, MessageCircle, MessagesSquare, ThumbsUp } from "lucide-react";
 import { AvatarGroup } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,14 +27,20 @@ export function ActivityCard({
   runners,
   onOpen,
   onToggleKudos,
+  onChat,
 }: {
   act: RunActivity;
   runners: Runners;
   onOpen: () => void;
   onToggleKudos: () => void;
+  /** Opens a chat with this runner; leave out where chat isn't available. */
+  onChat?: () => void;
 }) {
   const runner = runners[act.runnerId];
-  const givers = [...(act.likedByMe ? (["you"] as const) : []), ...(act.kudosBy ?? [])].slice(0, 3);
+  // Only runners we can draw: before you join there's no "you" avatar yet.
+  const givers = [...(act.likedByMe ? (["you"] as const) : []), ...(act.kudosBy ?? [])]
+    .filter((id) => runners[id])
+    .slice(0, 3);
   const line = kudosLine(act, runners);
 
   return (
@@ -55,6 +61,12 @@ export function ActivityCard({
 
         <button type="button" onClick={onOpen} className="block w-full text-left cursor-pointer">
           <h3 className="text-base font-bold leading-snug">{act.title}</h3>
+          {act.meetup && (
+            <p className="mt-1 flex items-start gap-1.5 text-footnote text-muted-foreground">
+              <CalendarClock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+              {act.meetup}
+            </p>
+          )}
           <div className="mt-2.5 grid grid-cols-3 gap-2">
             <Stat label="Distance" value={act.distanceKm.toFixed(2)} unit="km" />
             <Stat label="Pace" value={act.paceStr} unit="/km" />
@@ -80,8 +92,31 @@ export function ActivityCard({
       </CardContent>
 
       <button type="button" onClick={onOpen} className="block cursor-pointer" aria-label={`Open ${act.title}`}>
-        <RouteMap route={act.route} fallbackPath={act.routePath} color={runner.color} height={170} />
+        <RouteMap
+          route={act.route}
+          fallbackPath={act.routePath}
+          color={runner.color}
+          height={170}
+          fillArea={act.zonesCaptured.length > 0}
+        />
       </button>
+
+      {act.photos && act.photos.length > 0 && (
+        <div className="flex gap-2 px-4">
+          {act.photos.map((src, i) => (
+            <button
+              key={src}
+              type="button"
+              onClick={onOpen}
+              className="block min-w-0 flex-1 cursor-pointer overflow-hidden rounded-xl"
+              aria-label={`Open photo ${i + 1} of ${act.title}`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- small local photos, no optimisation needed */}
+              <img src={src} alt="" loading="lazy" className="h-28 w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
 
       <CardFooter className="justify-between gap-2 border-t-0 bg-transparent pt-0 pb-3">
         <div className="flex min-w-0 items-center gap-2">
@@ -95,6 +130,11 @@ export function ActivityCard({
           <span className="truncate text-footnote text-muted-foreground">{line ?? "Be the first to give kudos"}</span>
         </div>
         <div className="flex shrink-0 items-center">
+          {onChat && (
+            <Button variant="outline" onClick={onChat} className="mr-1 h-11 rounded-full px-3.5 text-footnote">
+              <MessagesSquare /> Chat
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"

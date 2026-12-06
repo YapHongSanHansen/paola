@@ -12,6 +12,8 @@ Territory running for students. Claim your campus, one run at a time.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?logo=tailwindcss&logoColor=white)
 ![Status](https://img.shields.io/badge/status-prototype-FC4C02)
 
+**[▶ Demo video](https://youtu.be/ft7eYVF2bkA) · [Pitch slides](https://drive.google.com/drive/folders/1CUiTa73bK2QHsDjUELNVzGM-TmVdHNZS?usp=drive_link)**
+
 [About](#about) · [Features](#features) · [Quick start](#quick-start) · [Live backend](#live-backend) · [Roadmap](#roadmap) · [API keys](#api-keys) · [Deploying](#deploying) · [3D assets](#3d-assets-with-hi3d) · [Project structure](#project-structure)
 
 </div>

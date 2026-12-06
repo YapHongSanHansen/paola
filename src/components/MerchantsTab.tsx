@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, Lock, MapPin, QrCode, ShoppingBag, Sparkles, Star, Store, Swords } from "lucide-react";
+import { Check, Footprints, Lock, MapPin, QrCode, ShoppingBag, Sparkles, Star, Store, Swords } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { BattleSheet, BattleStrip } from "@/components/paola/DealBattle";
 import { PhoneSheet } from "@/components/paola/PhoneSheet";
+import type { LatLng } from "@/data/apuPlayArea";
 import type { Territory } from "@/data/territories";
 import { cn } from "@/lib/utils";
 import type { DealBattle, MerchantCategory, MerchantPromo, OwnerId, RunnerFriend } from "@/types/paola";
@@ -22,6 +24,10 @@ interface PerksTabProps {
   onClaimPromo: (merchantId: string) => void;
   onAddMerchantPromo: (promo: MerchantPromo, battle?: DealBattle) => void;
   onJumpToTerritory: (territoryId: string) => void;
+  /** Your longest single run so far (including the one in progress), for run-to-unlock perks. */
+  bestRunKm: number;
+  /** Pans the map to a shop. */
+  onShowPlace: (position: LatLng) => void;
 }
 
 type Filter = MerchantCategory | "Battles";
@@ -40,15 +46,19 @@ export default function PerksTab({
   onClaimPromo,
   onAddMerchantPromo,
   onJumpToTerritory,
+  bestRunKm,
+  onShowPlace,
 }: PerksTabProps) {
   const [category, setCategory] = useState<Filter>("All");
   const [battleId, setBattleId] = useState<string | null>(null);
   const [voucher, setVoucher] = useState<MerchantPromo | null>(null);
   const [showStudio, setShowStudio] = useState(false);
 
-  // A perk is unlocked while you hold its territory, so it updates live as you capture.
+  // A perk unlocks once you've run its distance in one go, or (sponsored
+  // loops) while you hold its territory, so it updates live as you run.
   const holder = (m: MerchantPromo) => territories.find((t) => t.id === m.zoneId)?.ownerId;
-  const isUnlocked = (m: MerchantPromo) => holder(m) === "you";
+  const isUnlocked = (m: MerchantPromo) =>
+    m.unlockKm !== undefined ? bestRunKm >= m.unlockKm : holder(m) === "you";
 
   const battleFor = (m: MerchantPromo) => battles.find((b) => b.merchantId === m.id);
   const shown =
@@ -67,7 +77,7 @@ export default function PerksTab({
     <ScrollArea className="min-h-0 flex-1">
       <div className="space-y-4 px-4 pb-6">
         <p className="text-callout text-muted-foreground">
-          Cafés, physios and gear shops near APU each sponsor a loop. Hold the loop and the deal is yours.
+          Shops in and around APU reward your running. Some unlock after a run, others while you hold their loop.
         </p>
 
         <div className="flex items-center gap-3 rounded-2xl bg-brand-50 p-3.5">
@@ -79,7 +89,7 @@ export default function PerksTab({
               {unlockedCount} of {merchants.length} perks unlocked
             </div>
             <div className="text-footnote text-muted-foreground">
-              {joined > 0 ? `You're in ${joined} of ${battles.length} deal battles` : "Capture more loops to unlock the rest"}
+              {joined > 0 ? `You're in ${joined} of ${battles.length} deal battles` : "Run and capture loops to unlock the rest"}
             </div>
           </div>
         </div>
@@ -131,9 +141,14 @@ export default function PerksTab({
                   <div className="min-w-0 flex-1">
                     <h3 className="truncate text-body font-semibold">{m.shopName}</h3>
                     <div className="flex items-center gap-1 text-footnote text-muted-foreground">
-                      <Star className="size-3.5 fill-amber-400 text-amber-400" aria-hidden />
-                      <span className="sr-only">Rated</span>
-                      {m.rating.toFixed(1)} · {m.distanceLabel}
+                      {m.rating !== undefined && (
+                        <>
+                          <Star className="size-3.5 fill-amber-400 text-amber-400" aria-hidden />
+                          <span className="sr-only">Rated</span>
+                          {m.rating.toFixed(1)} ·{" "}
+                        </>
+                      )}
+                      {m.distanceLabel}
                     </div>
                   </div>
                   <Badge className="h-6 bg-brand-50 px-2 text-caption font-semibold text-brand-700">{m.discountBadge}</Badge>
@@ -143,7 +158,9 @@ export default function PerksTab({
                   <div className="text-callout font-medium">{m.productTitle}</div>
                   <div className="mt-0.5 flex items-baseline gap-2">
                     <span className="text-title3 font-bold tabular-nums text-success">{m.promoPrice}</span>
-                    <span className="text-footnote tabular-nums text-muted-foreground line-through">{m.originalPrice}</span>
+                    {m.originalPrice && (
+                      <span className="text-footnote tabular-nums text-muted-foreground line-through">{m.originalPrice}</span>
+                    )}
                   </div>
                   <p className="mt-1 text-footnote text-muted-foreground">{m.description}</p>
                 </div>
@@ -153,6 +170,58 @@ export default function PerksTab({
                 <BattleStrip battle={battleFor(m)!} runners={runners} onOpen={() => setBattleId(battleFor(m)!.id)} />
               )}
 
+              {m.unlockKm !== undefined ? (
+                <CardFooter className="justify-between gap-3 py-3">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-footnote">
+                      {unlocked ? (
+                        <Check className="size-4 shrink-0 text-success" />
+                      ) : (
+                        <Footprints className="size-4 shrink-0 text-primary" />
+                      )}
+                      <span className="truncate font-medium">
+                        {unlocked ? "Unlocked · you ran " + m.unlockKm + " km" : m.unlockRequirement}
+                      </span>
+                    </div>
+                    {!unlocked && (
+                      <>
+                        <Progress
+                          value={Math.round((Math.min(bestRunKm, m.unlockKm) / m.unlockKm) * 100)}
+                          aria-label={`${bestRunKm.toFixed(1)} of ${m.unlockKm} km`}
+                          className="[&_[data-slot=progress-indicator]]:bg-brand [&_[data-slot=progress-track]]:h-1.5"
+                        />
+                        <div className="text-caption tabular-nums text-muted-foreground">
+                          {Math.min(bestRunKm, m.unlockKm).toFixed(1)} of {m.unlockKm} km
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  {unlocked ? (
+                    <Button
+                      size="lg"
+                      variant={m.claimed ? "outline" : "default"}
+                      className="h-10 shrink-0 rounded-full px-4"
+                      onClick={() => {
+                        if (!m.claimed) onClaimPromo(m.id);
+                        setVoucher(m);
+                      }}
+                    >
+                      <QrCode /> {m.claimed ? "Show pass" : `Claim ${m.discountBadge.toLowerCase()}`}
+                    </Button>
+                  ) : (
+                    m.position && (
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        className="h-10 shrink-0 rounded-full px-4"
+                        onClick={() => onShowPlace(m.position!)}
+                      >
+                        <MapPin /> Show on map
+                      </Button>
+                    )
+                  )}
+                </CardFooter>
+              ) : (
               <CardFooter className="justify-between gap-2 py-3">
                 <button
                   type="button"
@@ -198,6 +267,7 @@ export default function PerksTab({
                   </Button>
                 )}
               </CardFooter>
+              )}
             </Card>
           );
         })}
@@ -221,7 +291,9 @@ export default function PerksTab({
             </div>
           </div>
           <p className="mt-4 text-center text-footnote text-muted-foreground">
-            Show this at the counter. It works while you hold {voucher.zoneName}.
+            {voucher.unlockKm !== undefined
+              ? `Show this at the counter at ${voucher.shopName}.`
+              : `Show this at the counter. It works while you hold ${voucher.zoneName}.`}
           </p>
         </PhoneSheet>
       )}

@@ -1,4 +1,4 @@
-import { ArrowLeft, Flag, PartyPopper, ThumbsUp } from "lucide-react";
+import { ArrowLeft, CalendarClock, Flag, MessagesSquare, PartyPopper, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -19,6 +19,7 @@ export function ActivityDetail({
   justSaved = false,
   onBack,
   onToggleKudos,
+  onChat,
 }: {
   act: RunActivity;
   runners: Record<Exclude<OwnerId, "neutral">, RunnerFriend>;
@@ -26,6 +27,8 @@ export function ActivityDetail({
   justSaved?: boolean;
   onBack: () => void;
   onToggleKudos: () => void;
+  /** Opens a chat with this runner; leave out where chat isn't available. */
+  onChat?: () => void;
 }) {
   const runner = runners[act.runnerId];
   const mine = act.runnerId === "you";
@@ -67,16 +70,43 @@ export function ActivityDetail({
           />
 
           <div className="overflow-hidden rounded-2xl ring-1 ring-foreground/10">
-            <RouteMap route={act.route} fallbackPath={act.routePath} color={runner.color} height={210} />
+            <RouteMap
+              route={act.route}
+              fallbackPath={act.routePath}
+              color={runner.color}
+              height={210}
+              fillArea={taken > 0}
+            />
           </div>
+
+          {act.photos && act.photos.length > 0 && (
+            <div className="flex gap-2">
+              {act.photos.map((src) => (
+                // eslint-disable-next-line @next/next/no-img-element -- small local photos, no optimisation needed
+                <img key={src} src={src} alt={`Photo from ${act.title}`} className="h-36 min-w-0 flex-1 rounded-2xl object-cover" />
+              ))}
+            </div>
+          )}
 
           <div className="flex items-center gap-3">
             <RunnerAvatar runner={runner} />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-callout font-semibold">{runner.name}</div>
               <div className="text-footnote text-muted-foreground">{act.timeAgo} · near APU</div>
             </div>
+            {onChat && (
+              <Button variant="outline" onClick={onChat} className="h-11 shrink-0 rounded-full px-4">
+                <MessagesSquare /> Chat
+              </Button>
+            )}
           </div>
+
+          {act.meetup && (
+            <p className="flex items-start gap-2 rounded-2xl bg-surface p-3.5 text-callout">
+              <CalendarClock className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+              {act.meetup}
+            </p>
+          )}
 
           <h2 className="text-title2 font-bold leading-tight">{act.title}</h2>
 

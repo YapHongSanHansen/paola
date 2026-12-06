@@ -19,16 +19,24 @@ import { RunMomentCard, type RunMoment } from "@/components/paola/CaptureCard";
 import { PhoneSheet } from "@/components/paola/PhoneSheet";
 import { RunnerAvatar } from "@/components/paola/RunnerAvatar";
 import { Toast, type ToastState } from "@/components/paola/Toast";
+import { ChatSheet, type ChatMessage } from "@/components/paola/ChatSheet";
 import ProfileTab, { YourRun } from "@/components/ProfileTab";
 import SaveRunScreen, { RunDraft } from "@/components/SaveRunScreen";
 import IPhone16ProMaxShell from "@/components/IPhone16ProMaxShell";
-import PlayMap from "@/components/PlayMap";
+import PlayMap, { PerkPin } from "@/components/PlayMap";
 import RunSheet from "@/components/RunSheet";
 import FeedTab from "@/components/FeedTab";
 import LeaderboardTab from "@/components/LeaderboardTab";
 import PerksTab from "@/components/MerchantsTab";
 import WellbeingModal from "@/components/WellbeingModal";
 import JoinCard from "@/components/JoinCard";
+import {
+  CHAT_STARTERS,
+  FEED_RUNNERS,
+  FEED_SAMPLES,
+  MAP_SAMPLE_TERRITORIES,
+  sampleReply,
+} from "@/data/feedSamples";
 import {
   BATTLE_DAILY_LAP_CAP,
   INITIAL_BATTLES,
@@ -47,6 +55,7 @@ import {
   isInside,
 } from "@/data/apuPlayArea";
 import {
+  APU_NORTH_LOOP,
   DEMO_RUN_LOOP,
   INITIAL_TERRITORIES,
   RunnerId,
@@ -75,11 +84,30 @@ interface ActiveRun {
   /** Trail index after the last capture; only later points can close a new loop. */
   loopStart: number;
   demoMeters: number;
+  /** The road loop a demo lap follows, and its name. */
+  demoLoop: LatLng[];
+  demoName: string;
   captured: { name: string; areaKm2: number; from?: string }[];
   /** Seconds for each finished km, and the run clock when the current km began. */
   splitSecs: number[];
   splitStartSec: number;
 }
+
+/**
+ * Demo laps rotate through real road loops near APU (traced from OpenStreetMap),
+ * so each demo runs a different path. All under ~2 km, so a lap takes under a minute.
+ */
+const DEMO_LOOPS = [
+  // First: just the block around the APU building, so the capture lands right on APU.
+  { name: "APU Campus North", path: APU_NORTH_LOOP },
+  ...["jalil-perkasa", "jalan-pasai", "serdang-perdana"]
+    .map((id) => INITIAL_TERRITORIES.find((t) => t.id === id))
+    .filter((t): t is Territory => t !== undefined)
+    .map((t) => ({ name: t.name, path: t.path })),
+];
+
+/** Your ground is green on the map, so it stands out from every other runner's colour. */
+const YOUR_TERRITORY_COLOR = "#16A34A";
 
 const TICK_MS = 250;
 const DEMO_SPEED_MPS = 3.4; // about 4:54 per km
@@ -160,6 +188,14 @@ export default function PaolaApp() {
   const [titles, setTitles] = useState<Record<string, string>>({});
   /** Demo laps aren't sent to the server; they show in your feed on this phone only. */
   const [localActivities, setLocalActivities] = useState<RunActivity[]>([]);
+  /** Ground claimed by demo laps: shown on this phone only, not saved, never sent to the server. */
+  const [demoTerritories, setDemoTerritories] = useState<Territory[]>([]);
+  const demoRunsRef = useRef(0);
+  /** Chats with feed runners, by runner id (kept on this phone). */
+  const [chats, setChats] = useState<Record<string, ChatMessage[]>>({});
+  const [chatWith, setChatWith] = useState<string | null>(null);
+  const [typingFor, setTypingFor] = useState<string | null>(null);
+  const messageIdRef = useRef(0);
   /** A clock for "5m ago" labels, ticking every 30 s. */
   const [clock, setClock] = useState(0);
   const [showWellbeingModal, setShowWellbeingModal] = useState(false);
@@ -212,9 +248,33 @@ export default function PaolaApp() {
     ],
     [localActivities, view.activities, liked, titles]
   );
+  /** The Feed adds sample runs from runners around APU; the map and Ranks stay live-only. */
+  const feedActivities = useMemo(
+    () => [
+      ...activities,
+      ...FEED_SAMPLES.map((a) => ({ ...a, likedByMe: liked.has(a.id), kudos: a.kudos + (liked.has(a.id) ? 1 : 0) })),
+    ],
+    [activities, liked]
+  );
+  const feedRunners = useMemo(() => ({ ...FEED_RUNNERS, ...runners }), [runners]);
+  const canChat = (runnerId: string) => runnerId in FEED_RUNNERS;
   const ownerColors = useMemo(
-    () => Object.fromEntries(Object.values(runners).map((r) => [r.id, r.color])),
-    [runners]
+    () => ({
+      ...Object.fromEntries(Object.values(feedRunners).map((r) => [r.id, r.color])),
+      [YOU]: YOUR_TERRITORY_COLOR,
+    }),
+    [feedRunners]
+  );
+  /** The map: live territories plus sample ones (e.g. Vince's Stadium Ring) where nobody has captured for real. */
+  const mapTerritories = useMemo(
+    () => [
+      ...territories,
+      ...demoTerritories,
+      ...MAP_SAMPLE_TERRITORIES.filter(
+        (s) => ![...territories, ...demoTerritories].some((t) => isInside(centroid(s.path), t.path))
+      ),
+    ],
+    [territories, demoTerritories]
   );
   const you: RunnerFriend | undefined = runners[YOU];
   /** Your saved runs: live ones from the server plus demo laps on this phone. */
@@ -225,6 +285,16 @@ export default function PaolaApp() {
         .map((r) => ({ at: r.endedAt, km: r.distanceKm, sec: r.seconds })),
       ...localRuns,
     ],
+    [live.world.runs, live.world.meId, localRuns]
+  );
+  /** Your longest saved run that counts for perks: GPS runs (demo laps only in local test mode). */
+  const bestSavedKm = useMemo(
+    () =>
+      Math.max(
+        0,
+        ...live.world.runs.filter((r) => r.runnerId === live.world.meId).map((r) => r.distanceKm),
+        ...(DEMO_CAPTURES ? localRuns.map((r) => r.km) : [])
+      ),
     [live.world.runs, live.world.meId, localRuns]
   );
   /** Sample battle runners, plus you once you've joined. */
@@ -243,7 +313,7 @@ export default function PaolaApp() {
     // A km split never covers a capture: the capture is the run's peak moment.
     if (m.kind === "split" && now() < captureShownUntil.current) return;
     // A battle lap waits for any capture card to finish, so the two peaks don't collide.
-    const wait = m.kind === "battle" ? Math.max(0, captureShownUntil.current - now()) : 0;
+    const wait = m.kind === "battle" || m.kind === "perk" ? Math.max(0, captureShownUntil.current - now()) : 0;
     if (wait > 0) {
       captureShownUntil.current += 4200;
       setTimeout(() => showMomentNow(m), wait);
@@ -271,10 +341,23 @@ export default function PaolaApp() {
     const r = runRef.current;
     if (!r) return;
     const area = areaKm2(loop);
-    scoreBattleLaps(new Set(BATTLE_ZONES.filter((t) => isInside(centroid(t.path), loop)).map((t) => t.id)));
+    // Battle laps are scored after the capture card, so the two peaks don't collide.
+    const battleIds = new Set(BATTLE_ZONES.filter((t) => isInside(centroid(t.path), loop)).map((t) => t.id));
 
     if (r.source === "demo" && !DEMO_CAPTURES) {
-      showMoment({ kind: "split", title: "Demo loop closed", detail: `${area.toFixed(2)} km² · real captures need GPS` });
+      const id = `demo-${now()}`;
+      setDemoTerritories((prev) => [...prev, { id, name: r.demoName, ownerId: YOU, path: loop }]);
+      r.captured = [...r.captured, { name: r.demoName, areaKm2: area }];
+      if (runRef.current === r) publishRun();
+      setHighlightId(id);
+      const taken = mapTerritories.find((t) => t.ownerId !== YOU && isInside(centroid(t.path), loop));
+      const from = taken ? feedRunners[taken.ownerId]?.name.split(" ")[0] : undefined;
+      showMoment(
+        taken
+          ? { kind: "capture", title: `${taken.name} is yours`, detail: `${from ? `Taken from ${from} · ` : ""}+${area.toFixed(2)} km² · demo lap, not saved` }
+          : { kind: "capture", title: "New territory claimed", detail: `+${area.toFixed(2)} km² · demo lap, not saved` }
+      );
+      scoreBattleLaps(battleIds);
       return;
     }
     live
@@ -301,7 +384,8 @@ export default function PaolaApp() {
             : { kind: "capture", title: "New territory claimed", detail: `+${res.areaKm2.toFixed(2)} km² of APU is yours` }
         );
       })
-      .catch((err: Error) => showToast(`Loop not counted. ${err.message}`));
+      .catch((err: Error) => showToast(`Loop not counted. ${err.message}`))
+      .finally(() => scoreBattleLaps(battleIds));
   }
 
   /** A closed loop around a battle's territory is one lap for you, up to the daily cap. */
@@ -333,13 +417,29 @@ export default function PaolaApp() {
     setBattles(next);
   }
 
+  /** When this run passes a perk's distance, celebrate it (or, on a demo lap, preview it). */
+  function announcePerks(r: ActiveRun, before: number) {
+    const counts = r.source === "gps" || DEMO_CAPTURES;
+    for (const m of merchants) {
+      if (m.unlockKm === undefined || bestSavedKm >= m.unlockKm) continue;
+      if (before >= m.unlockKm || r.distanceKm < m.unlockKm) continue;
+      showMoment(
+        counts
+          ? { kind: "perk", title: "Perk unlocked", detail: `${m.shopName} · ${m.productTitle}` }
+          : { kind: "perk", title: "Demo lap: perk preview", detail: `Real runs unlock ${m.shopName} ${m.discountBadge.toLowerCase()}` }
+      );
+    }
+  }
+
   function addPoint(point: LatLng, time: number) {
     const r = runRef.current;
     if (!r || r.paused) return;
     const last = r.trail[r.trail.length - 1];
+    const before = r.distanceKm;
     if (last) r.distanceKm += distanceKm(last, point);
     r.trail = [...r.trail, point];
     r.times = [...r.times, time];
+    announcePerks(r, before);
     if (r.distanceKm >= r.splitSecs.length + 1) {
       const split = r.seconds - r.splitStartSec;
       r.splitSecs = [...r.splitSecs, split];
@@ -362,7 +462,7 @@ export default function PaolaApp() {
       const dt = (TICK_MS / 1000) * DEMO_FAST_FORWARD;
       r.seconds += dt;
       r.demoMeters += DEMO_SPEED_MPS * dt;
-      addPoint(pointAlongLoop(DEMO_RUN_LOOP, r.demoMeters), r.startedAt + r.seconds * 1000);
+      addPoint(pointAlongLoop(r.demoLoop, r.demoMeters), r.startedAt + r.seconds * 1000);
     } else {
       r.seconds += TICK_MS / 1000;
     }
@@ -400,7 +500,8 @@ export default function PaolaApp() {
       return;
     }
     const useGps = mode === "gps" && nearApu && location.kind === "found";
-    const start = useGps && location.kind === "found" ? location.position : DEMO_RUN_LOOP[0];
+    const demo = useGps ? null : DEMO_LOOPS[demoRunsRef.current++ % DEMO_LOOPS.length] ?? { name: "APU Campus Loop", path: DEMO_RUN_LOOP };
+    const start = useGps && location.kind === "found" ? location.position : demo!.path[0];
     const startedAt = now();
     runRef.current = {
       source: useGps ? "gps" : "demo",
@@ -412,6 +513,8 @@ export default function PaolaApp() {
       times: [startedAt],
       loopStart: 0,
       demoMeters: 0,
+      demoLoop: demo?.path ?? DEMO_RUN_LOOP,
+      demoName: demo?.name ?? "New Territory",
       captured: [],
       splitSecs: [],
       splitStartSec: 0,
@@ -560,6 +663,20 @@ export default function PaolaApp() {
     });
   }
 
+  /** Sends a chat message; feed runners answer after a short pause. */
+  function sendChat(runnerId: string, text: string) {
+    const mine: ChatMessage = { id: ++messageIdRef.current, from: "me", text };
+    setChats((prev) => ({ ...prev, [runnerId]: [...(prev[runnerId] ?? []), mine] }));
+    const reply = sampleReply(runnerId, text);
+    if (!reply) return;
+    setTypingFor(runnerId);
+    setTimeout(() => {
+      const theirs: ChatMessage = { id: ++messageIdRef.current, from: "them", text: reply };
+      setChats((prev) => ({ ...prev, [runnerId]: [...(prev[runnerId] ?? []), theirs] }));
+      setTypingFor((cur) => (cur === runnerId ? null : cur));
+    }, 1400);
+  }
+
   function handleClaimPromo(merchantId: string) {
     setMerchants((prev) => prev.map((m) => (m.id === merchantId ? { ...m, claimed: true } : m)));
     showToast("Pass saved. Show it at the counter", { icon: <CircleCheck /> });
@@ -584,16 +701,30 @@ export default function PaolaApp() {
   // ---- Derived values ----------------------------------------------------
 
   const visibleTerritories = useMemo(
-    () => (filter === "mine" ? territories.filter((t) => t.ownerId === YOU) : territories),
-    [filter, territories]
+    () => (filter === "mine" ? [...territories.filter((t) => t.ownerId === YOU), ...demoTerritories] : mapTerritories),
+    [filter, territories, demoTerritories, mapTerritories]
   );
   const centerTerritory = useMemo(
-    () => territories.find((t) => isInside(mapCenter, t.path)) ?? null,
-    [territories, mapCenter]
+    () => mapTerritories.find((t) => isInside(mapCenter, t.path)) ?? null,
+    [mapTerritories, mapCenter]
   );
   const yourTerritories = territories.filter((t) => t.ownerId === YOU);
-  const yourAreaKm2 = yourTerritories.reduce((sum, t) => sum + areaKm2(t.path), 0);
-  const openActivity = activities.find((a) => a.id === openActivityId) ?? null;
+  const liveRunKm = run && (run.source === "gps" || DEMO_CAPTURES) ? run.distanceKm : 0;
+  const bestRunKm = Math.max(bestSavedKm, liveRunKm);
+  // Rebuild the pins only when a perk actually unlocks, not on every GPS tick.
+  const unlockedPerks = merchants
+    .filter((m) => m.unlockKm !== undefined && bestRunKm >= m.unlockKm)
+    .map((m) => m.id)
+    .join(",");
+  const perkPins = useMemo<PerkPin[]>(
+    () =>
+      merchants
+        .filter((m) => m.position && m.unlockKm !== undefined)
+        .map((m) => ({ id: m.id, name: m.shopName, position: m.position!, unlocked: unlockedPerks.split(",").includes(m.id) })),
+    [merchants, unlockedPerks]
+  );
+  const yourAreaKm2 = [...yourTerritories, ...demoTerritories].reduce((sum, t) => sum + areaKm2(t.path), 0);
+  const openActivity = feedActivities.find((a) => a.id === openActivityId) ?? null;
   const expanded = !isRunning && (section !== "home" || openActivity !== null);
   const status = locationText(location);
   const livePace = run ? formatPace(run.seconds, run.distanceKm) : "--:--";
@@ -645,6 +776,8 @@ export default function PaolaApp() {
         on3dZoneChange={(inside) => {
           if (!inside && view3d) showToast(`3D buildings show within ${APU_3D_RADIUS_KM} km of APU`);
         }}
+        perkPins={perkPins}
+        onPerkClick={() => goTo("perks")}
       />
 
       {!expanded && (
@@ -703,7 +836,8 @@ export default function PaolaApp() {
           <div className="flex min-h-0 flex-1 flex-col pt-1">
             <ActivityDetail
               act={openActivity}
-              runners={runners}
+              runners={feedRunners}
+              onChat={canChat(openActivity.runnerId) ? () => setChatWith(openActivity.runnerId) : undefined}
               justSaved={justSavedId === openActivity.id}
               onBack={() => {
                 setOpenActivityId(null);
@@ -794,8 +928,8 @@ export default function PaolaApp() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {centerTerritory && runners[centerTerritory.ownerId] ? (
-                    <RunnerAvatar runner={runners[centerTerritory.ownerId]} size="lg" className="size-12" />
+                  {centerTerritory && feedRunners[centerTerritory.ownerId] ? (
+                    <RunnerAvatar runner={feedRunners[centerTerritory.ownerId]} size="lg" className="size-12" />
                   ) : (
                     <span className="size-12 shrink-0 rounded-full border-2 border-dashed border-border" />
                   )}
@@ -807,7 +941,7 @@ export default function PaolaApp() {
                       {centerTerritory
                         ? centerTerritory.ownerId === YOU
                           ? "Yours. Keep running it to hold it"
-                          : `Held by ${runners[centerTerritory.ownerId]?.name ?? "another runner"}`
+                          : `Held by ${feedRunners[centerTerritory.ownerId]?.name ?? "another runner"}`
                         : "Run a loop around it to claim it"}
                     </div>
                   </div>
@@ -823,11 +957,13 @@ export default function PaolaApp() {
               <div className="flex min-h-0 flex-1 flex-col">
                 {section === "feed" && (
                   <FeedTab
-                    activities={activities}
-                    runners={runners}
+                    activities={feedActivities}
+                    runners={feedRunners}
                     onToggleKudos={handleToggleKudos}
                     onOpenActivity={setOpenActivityId}
                     onOpenRun={() => setShowPreRun(true)}
+                    onChat={setChatWith}
+                    canChat={canChat}
                   />
                 )}
                 {section === "leaderboard" && (
@@ -842,6 +978,11 @@ export default function PaolaApp() {
                     onClaimPromo={handleClaimPromo}
                     onAddMerchantPromo={handleAddMerchantPromo}
                     onJumpToTerritory={jumpToTerritory}
+                    bestRunKm={bestRunKm}
+                    onShowPlace={(position) => {
+                      goTo("home");
+                      setFocus({ position, nonce: now() });
+                    }}
                   />
                 )}
                 {section === "you" && you && (
@@ -930,6 +1071,18 @@ export default function PaolaApp() {
       )}
 
       {draft && <SaveRunScreen draft={draft} onSave={saveRun} onDiscard={discardRun} />}
+
+      {chatWith && feedRunners[chatWith] && (
+        <ChatSheet
+          runner={feedRunners[chatWith]}
+          meetup={FEED_SAMPLES.find((a) => a.runnerId === chatWith)?.meetup}
+          messages={chats[chatWith] ?? []}
+          typing={typingFor === chatWith}
+          starters={CHAT_STARTERS}
+          onSend={(text) => sendChat(chatWith, text)}
+          onClose={() => setChatWith(null)}
+        />
+      )}
     </IPhone16ProMaxShell>
   );
 }

@@ -31,6 +31,7 @@ export function RouteMap({
   color,
   className,
   height = H,
+  fillArea = false,
 }: {
   route?: LatLng[];
   /** SVG path in a 105 × 72 box, used for old mock runs with no GPS route. */
@@ -38,6 +39,8 @@ export function RouteMap({
   color: string;
   className?: string;
   height?: number;
+  /** Shade the area inside the loop: the territory this run captured. */
+  fillArea?: boolean;
 }) {
   const gridId = useId();
   const points = route && route.length > 1 ? project(route, W, height) : null;
@@ -65,6 +68,7 @@ export function RouteMap({
 
       {d ? (
         <>
+          {fillArea && <path d={`${d} Z`} fill={color} fillOpacity={0.22} stroke="none" />}
           <path d={d} fill="none" stroke="#ffffff" strokeWidth="7" strokeLinejoin="round" strokeLinecap="round" />
           <path d={d} fill="none" stroke={color} strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
           {start && <circle cx={start[0]} cy={start[1]} r="5" fill="#16a34a" stroke="#fff" strokeWidth="2" />}

@@ -54,9 +54,37 @@ interface GoogleMapsLibrary {
   WebGLOverlayView: WebGLOverlayViewClass;
 }
 
+interface GoogleAdvancedMarker {
+  map: unknown;
+  content: Node | null;
+  title: string;
+  addEventListener(type: "gmp-click", handler: () => void): void;
+}
+interface GoogleMarkerLibrary {
+  AdvancedMarkerElement: new (options: object) => GoogleAdvancedMarker;
+}
+
+/** A shop with a run-to-unlock perk, pinned on the map. */
+export interface PerkPin {
+  id: string;
+  name: string;
+  position: LatLng;
+  unlocked: boolean;
+}
+
+/** The pin's look: an orange "!" while the perk is locked, a green "%" once it's yours. */
+function perkPinElement(unlocked: boolean): HTMLElement {
+  const el = document.createElement("div");
+  el.className = unlocked
+    ? "flex size-11 animate-pop items-center justify-center rounded-full bg-success text-title3 font-bold text-white shadow-lg ring-3 ring-white"
+    : "flex size-11 animate-pop items-center justify-center rounded-full bg-brand text-title2 font-bold text-white shadow-lg ring-3 ring-white";
+  el.textContent = unlocked ? "%" : "!";
+  return el;
+}
+
 declare global {
   interface Window {
-    google?: { maps: { importLibrary(name: "maps"): Promise<unknown> } };
+    google?: { maps: { importLibrary(name: "maps" | "marker"): Promise<unknown> } };
     __paolaGoogleMapsReady?: () => void;
   }
 }
@@ -112,6 +140,10 @@ interface PlayMapProps {
   onCenterChange?: (center: LatLng) => void;
   /** Called when the map centre moves into or out of the 3D zone (APU_3D_RADIUS_KM). */
   on3dZoneChange?: (inside: boolean) => void;
+  /** Shops with run-to-unlock perks: "!" pins until you've run far enough. */
+  perkPins?: PerkPin[];
+  /** Called when a perk pin is tapped. */
+  onPerkClick?: (perkId: string) => void;
 }
 
 interface Built {
@@ -131,11 +163,14 @@ export default function PlayMap({
   view3d,
   onCenterChange,
   on3dZoneChange,
+  perkPins,
+  onPerkClick,
 }: PlayMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [built, setBuilt] = useState<Built | null>(null);
   const [loadError, setLoadError] = useState(false);
   const onCenterChangeRef = useRef(onCenterChange);
+  const onPerkClickRef = useRef(onPerkClick);
   const on3dZoneChangeRef = useRef(on3dZoneChange);
   const view3dRef = useRef(view3d);
   const inZoneRef = useRef(true); // the map opens on APU
@@ -143,8 +178,9 @@ export default function PlayMap({
   useEffect(() => {
     onCenterChangeRef.current = onCenterChange;
     on3dZoneChangeRef.current = on3dZoneChange;
+    onPerkClickRef.current = onPerkClick;
     view3dRef.current = view3d;
-  }, [onCenterChange, on3dZoneChange, view3d]);
+  }, [onCenterChange, on3dZoneChange, onPerkClick, view3d]);
 
   // Create the map once, with the play-area edge.
   useEffect(() => {
@@ -237,6 +273,59 @@ export default function PlayMap({
       overlays.forEach((o) => o.setMap(null));
       landmarks?.remove();
     };
+  }, []);
+
+  // Perk pins: "!" while locked, "%" once unlocked. Tapping one opens Perks.
+  const perkMarkers = useRef(new Map<string, { marker: GoogleAdvancedMarker; unlocked: boolean }>());
+  useEffect(() => {
+    if (!built || !window.google?.maps) return;
+    let cancelled = false;
+    window.google.maps
+      .importLibrary("marker")
+      .then((lib) => {
+        if (cancelled) return;
+        const { AdvancedMarkerElement } = lib as GoogleMarkerLibrary;
+        const markers = perkMarkers.current;
+        const pins = perkPins ?? [];
+        const keep = new Set(pins.map((p) => p.id));
+        markers.forEach((m, id) => {
+          if (!keep.has(id)) {
+            m.marker.map = null;
+            markers.delete(id);
+          }
+        });
+        for (const pin of pins) {
+          const title = `${pin.name}: ${pin.unlocked ? "perk unlocked" : "run to unlock a perk"}`;
+          const existing = markers.get(pin.id);
+          if (existing) {
+            if (existing.unlocked !== pin.unlocked) {
+              existing.marker.content = perkPinElement(pin.unlocked);
+              existing.marker.title = title;
+              existing.unlocked = pin.unlocked;
+            }
+            continue;
+          }
+          const marker = new AdvancedMarkerElement({
+            map: built.map,
+            position: pin.position,
+            content: perkPinElement(pin.unlocked),
+            title,
+            gmpClickable: true,
+            zIndex: 20,
+          });
+          marker.addEventListener("gmp-click", () => onPerkClickRef.current?.(pin.id));
+          markers.set(pin.id, { marker, unlocked: pin.unlocked });
+        }
+      })
+      .catch((err) => console.warn("PaoLa: perk pins couldn't load", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [built, perkPins]);
+
+  useEffect(() => {
+    const markers = perkMarkers.current;
+    return () => markers.forEach((m) => (m.marker.map = null));
   }, []);
 
   // Territories, coloured by owner.
